@@ -1,6 +1,6 @@
 # Reticulum bridge — extending goat below the IP line
 
-**Status:** Bridge pattern accepted ([ADR 1050](https://github.com/usareur-af/goatcore/blob/main/docs/adr/1050-reticulum-denied-edge-bridge.md)). The first bridge (Python, on `rns`/`lxmf`) is removed because of the Reticulum License (ADR 1050 Amendment 1). The rebuild in Rust on Reticulum-rs is in progress, not merged; which repository holds it is to be decided. Field RF bearers and goat-identity mapping are designed-not-built.
+**Status:** Bridge pattern accepted ([ADR 1050](https://github.com/usareur-af/goatcore/blob/main/docs/adr/1050-reticulum-denied-edge-bridge.md)). The first bridge (Python, on `rns`/`lxmf`) is removed because of the Reticulum License (ADR 1050 Amendment 1). The rebuild in Rust on Reticulum-rs is in progress, not merged, in the internal `goat-reticulum` repository. Field RF bearers and goat-identity mapping are designed-not-built.
 
 ## Conclusion
 
@@ -61,7 +61,12 @@ Reticulum destination on Reticulum-rs.
   not is dropped and counted. The ingress key carries the proven identity hash.
 - Messages travel over a Reticulum Channel (reliable, ordered, windowed). A
   message larger than one packet is split into chunks sized for the bearer MTU
-  and reassembled in order.
+  and reassembled in order. Large messages use this chunking, not Reticulum
+  Resources, since interop with Python `rns` is not a goal.
+- Each side queues messages per peer identity across Link loss and resends
+  what was not confirmed delivered: delivery is at-least-once, and every
+  ingress sample carries the edge's message id so the fabric side can drop
+  repeats.
 - Interfaces: TCP and UDP from Reticulum-rs; serial (HDLC framing), KISS (tty or
   KISS TCP port) and RNode (KISS plus radio setup, every radio parameter
   required) written clean-room.
