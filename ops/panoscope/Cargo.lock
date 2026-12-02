@@ -2095,7 +2095,7 @@ dependencies = [
 [[package]]
 name = "panoscope-core"
 version = "0.1.0"
-source = "git+https://github.com/usareur-af/goatcore?rev=941a40ef79675a91f4713eb9a599d6b5b37e55a0#941a40ef79675a91f4713eb9a599d6b5b37e55a0"
+source = "git+https://github.com/usareur-af/goatcore?rev=db0d48f0444cc35de61c54487d276bf0e60772c4#db0d48f0444cc35de61c54487d276bf0e60772c4"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
