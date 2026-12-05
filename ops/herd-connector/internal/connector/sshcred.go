@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"sync"
 
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
@@ -31,11 +32,11 @@ func SSHCredentials(keyFile, agentSock, knownHostsFile string) ([]ssh.AuthMethod
 		auth = append(auth, ssh.PublicKeys(signer))
 	}
 	if agentSock != "" {
-		conn, err := net.Dial("unix", agentSock)
-		if err != nil {
-			return nil, nil, fmt.Errorf("SSH agent: %w", err)
+		a := &agentAuth{sock: agentSock}
+		if _, err := a.signers(); err != nil {
+			return nil, nil, err
 		}
-		auth = append(auth, ssh.PublicKeysCallback(agent.NewClient(conn).Signers))
+		auth = append(auth, ssh.PublicKeysCallback(a.signers))
 	}
 	if len(auth) == 0 {
 		return nil, nil, errors.New("no SSH credential: give a key file or an agent socket")
@@ -48,4 +49,41 @@ func SSHCredentials(keyFile, agentSock, knownHostsFile string) ([]ssh.AuthMethod
 		return nil, nil, fmt.Errorf("known_hosts %s: %w", knownHostsFile, err)
 	}
 	return auth, hk, nil
+}
+
+// agentAuth asks an SSH agent for its keys, dialling the agent again when the
+// connection it holds fails, so an agent that restarts is used from the next
+// session on. The connection stays open between sessions: an agent's signer
+// signs through it after the keys are listed.
+type agentAuth struct {
+	sock string
+
+	mu     sync.Mutex
+	conn   net.Conn
+	client agent.ExtendedAgent
+}
+
+func (a *agentAuth) signers() ([]ssh.Signer, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.client != nil {
+		s, err := a.client.Signers()
+		if err == nil {
+			return s, nil
+		}
+		a.conn.Close()
+		a.conn, a.client = nil, nil
+	}
+	conn, err := net.Dial("unix", a.sock)
+	if err != nil {
+		return nil, fmt.Errorf("SSH agent: %w", err)
+	}
+	client := agent.NewClient(conn)
+	s, err := client.Signers()
+	if err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("SSH agent: %w", err)
+	}
+	a.conn, a.client = conn, client
+	return s, nil
 }
