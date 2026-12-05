@@ -7,6 +7,8 @@ services:
   herd-connector:
     image: "{{ herd_connector_image }}"
     container_name: herd-connector
+    user: "{{ herd_connector_user }}"
+    read_only: true
     restart: unless-stopped
     env_file:
       - "{{ herd_connector_dir }}/connector.env"
@@ -14,5 +16,7 @@ services:
       - "{{ herd_connector_cert }}:{{ herd_connector_cert }}:ro"
       - "{{ herd_connector_key }}:{{ herd_connector_key }}:ro"
       - "{{ herd_connector_ca }}:{{ herd_connector_ca }}:ro"
+      - "{{ herd_connector_ssh_key }}:{{ herd_connector_ssh_key }}:ro"
+      - "{{ herd_connector_known_hosts }}:{{ herd_connector_known_hosts }}:ro"
     labels:
       - "traefik.enable=false"
