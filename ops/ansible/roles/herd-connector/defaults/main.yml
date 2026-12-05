@@ -18,11 +18,10 @@
 herd_connector_enabled: false
 
 herd_connector_dir: "/opt/herd-connector"
-# THE HERD-CONNECTOR IMAGE IS NOT PUBLIC. It is built from a repository that is
-# not published, and no public image of it exists. This role therefore needs an
-# operator-supplied image: set `herd_connector_image` to an image you build or
-# are given, pinned to its multi-arch INDEX digest. PENDING is the fail-closed
-# sentinel: with it the role refuses to deploy.
+# The connector's image: goatstuff publishes one from ops/herd-connector/
+# (ghcr.io/usareur-af/herd-connector), and a deployment may build its own.
+# Either way the deployment pins it by its multi-arch INDEX digest. PENDING is
+# the fail-closed sentinel: with it the role refuses to deploy.
 herd_connector_image: "PENDING"
 
 # The console it DIALS. Nothing initiates toward this peer, so there is no
@@ -43,3 +42,20 @@ herd_connector_spiffe_id: ""
 herd_connector_cert: "/run/spiffe/cert.pem"
 herd_connector_key: "/run/spiffe/key.pem"
 herd_connector_ca: "/run/spiffe/spire-bundle.pem"
+
+# The console's own SPIFFE ID. The connector accepts the console only when its
+# certificate carries exactly this ID, not merely any ID of the trust domain.
+# Required: the role refuses to deploy without a spiffe:// ID here.
+herd_connector_console_spiffe_id: ""
+
+# Each device's declared SSH host key, as known_hosts lines. The connector opens
+# a session only when the device presents the key declared for its address, and
+# answers hostkey_mismatch otherwise. The deployment puts this file on the host.
+herd_connector_known_hosts: "/etc/herd-connector/known_hosts"
+
+# The key the connector signs in to gear with. The deployment puts it on the host.
+herd_connector_ssh_key: "/etc/herd-connector/ssh_key"
+
+# The image runs as this user (the distroless nonroot user). The SPIFFE files,
+# the SSH key and known_hosts must be readable by it.
+herd_connector_user: "65532:65532"

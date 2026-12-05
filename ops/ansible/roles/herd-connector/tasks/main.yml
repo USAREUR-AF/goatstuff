@@ -22,10 +22,21 @@
       herd_connector_site is empty. The console routes sessions on site; an
       unsited connector would register and never be chosen.
 
+# Without it the connector would have no way to tell the console from any other
+# holder of an SVID in the trust domain, and it refuses to start.
+- name: herd-connector | require the console's SPIFFE ID
+  ansible.builtin.assert:
+    that:
+      - herd_connector_console_spiffe_id is match('^spiffe://')
+    fail_msg: >-
+      herd_connector_console_spiffe_id is not a spiffe:// ID. The connector
+      accepts the console only by its exact SPIFFE ID; set it to the ID the
+      console's SVID carries.
+
 # The identity is the certificate. Without it the console refuses the connection
 # outright (no verified client cert), so deploying is pointless and the failure
 # would surface as a silent reconnect loop rather than a clear error.
-- name: herd-connector | require the SPIFFE material
+- name: herd-connector | require the SPIFFE material, the SSH key and known_hosts
   ansible.builtin.stat:
     path: "{{ item }}"
   register: herd_connector_spiffe
@@ -34,6 +45,8 @@
     - "{{ herd_connector_cert }}"
     - "{{ herd_connector_key }}"
     - "{{ herd_connector_ca }}"
+    - "{{ herd_connector_ssh_key }}"
+    - "{{ herd_connector_known_hosts }}"
 
 - name: herd-connector | create deploy dir
   ansible.builtin.file:

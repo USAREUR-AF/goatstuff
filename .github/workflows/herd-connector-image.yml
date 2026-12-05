@@ -1,0 +1,81 @@
+name: herd-connector-image
+# Tests ops/herd-connector/ and builds its two images, multi-arch (amd64 +
+# arm64), from ops/herd-connector/Dockerfile:
+#   ghcr.io/<repo owner>/herd-connector     the connector (the network-jump
+#                                           machine's container, goatcore ADR 1131)
+#   ghcr.io/<repo owner>/herd-console-stub  a stand-in console and SSH device,
+#                                           for testing a deployed connector
+# A `herd-connector/v<semver>` tag publishes :v<semver> of both.
+#
+# Build body: .github/workflows/_image-build.yml (shared).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ops/herd-connector/**'
+      - '.github/workflows/herd-connector-image.yml'
+    tags: ['herd-connector/v*']
+  pull_request:
+    paths:
+      - 'ops/herd-connector/**'
+      - '.github/workflows/herd-connector-image.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ops/herd-connector
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: ops/herd-connector/go.mod
+          cache-dependency-path: ops/herd-connector/go.sum
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+      - name: the tag is the VERSION
+        if: startsWith(github.ref, 'refs/tags/herd-connector/v')
+        run: test "${GITHUB_REF_NAME#herd-connector/v}" = "$(cat VERSION)"
+
+  connector:
+    needs: [test]
+    uses: ./.github/workflows/_image-build.yml
+    permissions:
+      contents: read
+      packages: write
+    secrets: inherit
+    with:
+      image_name: herd-connector
+      tag_prefix: herd-connector
+      context: ops/herd-connector
+      file: ops/herd-connector/Dockerfile
+      target: connector
+      description: herd gear connector for a network-jump machine
+
+  console-stub:
+    needs: [test]
+    uses: ./.github/workflows/_image-build.yml
+    permissions:
+      contents: read
+      packages: write
+    secrets: inherit
+    with:
+      image_name: herd-console-stub
+      tag_prefix: herd-connector
+      context: ops/herd-connector
+      file: ops/herd-connector/Dockerfile
+      target: console-stub
+      description: stand-in herd console and SSH device for testing a herd-connector
