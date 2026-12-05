@@ -41,6 +41,7 @@ import argparse
 import json
 import math
 import os
+import re
 import smtplib
 import sqlite3
 import subprocess
@@ -76,12 +77,17 @@ def stage_for(observed, granted, budget_state, warn_fraction):
 # read through the Postgres container's local socket, which pg_hba trusts, in a
 # read-only session — the same access root had to registry.db. Same mechanism
 # as ops/scripts/portal_registry_pg.py; copied here because the role deploys
-# this script as a single file.
+# this script as a single file. The registry is either its own database (tables
+# in public) or one schema of a database the admin stores share; for the
+# second the schema is the session's search_path, so the same SQL reads it.
 def pg_query(pg, sql, params):
     """Rows of `sql` (one SELECT, :'name' parameters) as dicts. Raises
     RuntimeError when the registry could not be read at all."""
+    options = "-c default_transaction_read_only=on"
+    if pg.get("schema", "public") != "public":
+        options += " -c search_path=" + pg["schema"]
     argv = ["docker", "exec", "-i",
-            "-e", "PGOPTIONS=-c default_transaction_read_only=on",
+            "-e", "PGOPTIONS=" + options,
             pg["container"], "psql", "-X", "-q", "-A", "-t",
             "-v", "ON_ERROR_STOP=1", "-U", pg["user"], "-d", pg["db"]]
     for k, v in params.items():
@@ -98,6 +104,14 @@ def pg_query(pg, sql, params):
     if not isinstance(rows, list):
         raise RuntimeError("expected a JSON array from psql")
     return rows
+
+
+def schema_name(v):
+    """A schema given on the command line: written into PGOPTIONS as it
+    stands, so a plain lowercase name only."""
+    if not re.match(r"^[a-z_][a-z0-9_]*$", v):
+        raise argparse.ArgumentTypeError("%r is not a lowercase name" % v)
+    return v
 
 
 def resolve_owner_pg(pg, owner):
@@ -300,6 +314,9 @@ def main():
                     help="where the portal registry lives (the goatnet's portal_store)")
     ap.add_argument("--pg-container", default="postgres-a")
     ap.add_argument("--pg-db", default="portal_registry")
+    ap.add_argument("--pg-schema", default="public", type=schema_name,
+                    help="the registry's schema in --pg-db: public in its own database, "
+                         "its schema in a database the admin stores share")
     ap.add_argument("--pg-user", default="portal")
     ap.add_argument("--emails", required=True, help="handle->email projection JSON")
     ap.add_argument("--site", default="zagros")
@@ -319,7 +336,7 @@ def main():
     a = ap.parse_args()
     if a.registry_store == "sqlite" and not a.registry:
         ap.error("--registry is required with --registry-store sqlite")
-    pg = {"container": a.pg_container, "db": a.pg_db, "user": a.pg_user}
+    pg = {"container": a.pg_container, "db": a.pg_db, "user": a.pg_user, "schema": a.pg_schema}
 
     now = int(time.time())
     fabric = load_json(a.fabric, {})

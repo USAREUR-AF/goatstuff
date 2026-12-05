@@ -8,7 +8,9 @@ a band JSON too old to mail off at all (decline the run).
 
 Run: python3 -m unittest discover -s ops/zenoh-trial-peers/budget-notify
 """
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import pathlib
@@ -204,6 +206,45 @@ class TestPostgresRegistry(NotifyCase):
         self.assertIn("PGOPTIONS=-c default_transaction_read_only=on", argv)
         self.assertIn("owner=anchor-a", argv)
         self.assertNotIn("anchor-a", sql, "the anchor is a psql variable, never formatted into SQL")
+
+    def run_pg(self, extra):
+        self.emails.write_text(json.dumps({"alice": "alice@example.invalid"}))
+        calls, run = self.fake_psql([{"assigned_to": "alice", "lifecycle_class": None}])
+        with unittest.mock.patch.object(bn.subprocess, "run", side_effect=run), \
+                unittest.mock.patch.object(bn, "send"):
+            argv = ["budget-notify.py", "--fabric", str(self.fabric), "--state", str(self.state),
+                    "--registry-store", "postgres", "--emails", str(self.emails),
+                    "--best-practices-url", "https://example.invalid/bp"] + extra
+            self.fabric.write_text(json.dumps(band([owner_row("anchor-a")])))
+            with unittest.mock.patch("sys.argv", argv):
+                rc = bn.main()
+        return rc, calls
+
+    def test_registry_in_its_own_database_reads_as_before(self):
+        # The registry in its own database (public schema): the command it
+        # always was, with --pg-schema public or without it.
+        for extra in ([], ["--pg-schema", "public"]):
+            rc, calls = self.run_pg(extra)
+            self.assertEqual(rc, 0)
+            argv, _ = calls[0]
+            self.assertEqual(argv[argv.index("-d") + 1], "portal_registry")
+            self.assertIn("PGOPTIONS=-c default_transaction_read_only=on", argv)
+            self.state.unlink()
+
+    def test_registry_as_a_schema_of_a_shared_database(self):
+        # The registry as one schema of a database the admin stores share: the
+        # session's search_path is that schema, so the same SQL reads it.
+        rc, calls = self.run_pg(["--pg-db", "goat_admin", "--pg-schema", "portal_registry"])
+        self.assertEqual(rc, 0)
+        argv, _ = calls[0]
+        self.assertEqual(argv[argv.index("-d") + 1], "goat_admin")
+        self.assertIn("PGOPTIONS=-c default_transaction_read_only=on -c search_path=portal_registry", argv)
+
+    def test_a_schema_that_is_not_a_plain_name_is_refused(self):
+        err = io.StringIO()
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(err):
+            self.run_pg(["--pg-db", "goat_admin", "--pg-schema", "portal_registry,public"])
+        self.assertIn("not a lowercase name", err.getvalue())
 
     def test_unreachable_postgres_leaves_the_notice_pending(self):
         self.emails.write_text(json.dumps({"alice": "alice@example.invalid"}))
