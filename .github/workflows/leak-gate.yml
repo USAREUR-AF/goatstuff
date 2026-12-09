@@ -15,7 +15,7 @@
 name: leak-gate
 
 on:
-  pull_request_target:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] runs the base-branch file; PR code is never checked out or run
     types: [opened, synchronize, reopened, ready_for_review, edited]
 
 permissions:
@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: check out the base branch (the gate as merged)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           fetch-depth: 0

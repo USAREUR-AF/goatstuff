@@ -1,0 +1,14 @@
+# zizmor configuration (workflow-lint.yml). Each rule switched off here is an
+# accepted finding; the reason is next to it. Single accepted sites carry an
+# inline `# zizmor: ignore[<rule>] <reason>` comment instead.
+rules:
+  # A checkout leaves the job token in .git/config of an ephemeral runner. No
+  # job uploads the checkout or its .git directory as an artifact: every
+  # upload-artifact path is a build output (digests, dist/, test reports), and
+  # Pages uploads site/.
+  artipacked:
+    disable: true
+  # Every `secrets: inherit` calls ./.github/workflows/_image-build.yml in this
+  # repository, which is reviewed under the same rules as its callers.
+  secrets-inherit:
+    disable: true
