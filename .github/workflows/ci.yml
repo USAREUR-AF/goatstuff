@@ -85,7 +85,7 @@ jobs:
       - name: no lockfile pairs published zenoh-link-tls with rustls >= 0.23.46
         run: python3 ops/ci/check-zenoh-link-tls-rustls.py
       - name: every patched zenoh-link-tls copy is identical and carries the stream change
-        run: bash ops/ci/check-vendored-zenoh-link-tls.sh
+        run: bash ops/ci/check-vendored-zenoh-link-tls-copies.sh
       - name: feeds-shim vendored adapters match their recorded provenance
         run: python3 ops/zenoh-shims/feeds-shim/tests/check_vendor_provenance.py --self-test
       - uses: dtolnay/rust-toolchain@1.95.0
