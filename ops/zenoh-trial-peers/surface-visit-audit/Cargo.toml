@@ -37,11 +37,11 @@ zenoh = { version = "=1.10.2", features = ["unstable"] }
 # 0.103.16, the release that refuses the distrusted emSign intermediates
 # (RUSTSEC-2026-0382); src/tls_tests.rs proves the real Zenoh verifier, mTLS
 # publication to a Zenoh 1.9 router, and the hybrid and classical handshakes.
-rustls = "=0.23.40"
-rustls-webpki = "=0.103.16"
+rustls = "=0.23.47"
+rustls-webpki = "=0.103.17"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time", "sync", "fs", "io-util"] }
 clap = { version = "4", features = ["derive", "env"] }
-prost = "0.13"
+prost = "0.14"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 anyhow = "1"
@@ -50,7 +50,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # age encryption to the operator roster — the same envelope OperatorActionV1
 # uses. Recipients are X25519 public keys, so this binary holds no private key
 # and cannot read back what it writes.
-age = { version = "0.11", default-features = false }
+age = { version = "0.13", default-features = false }
 chrono = "0.4"
 
 [dev-dependencies]

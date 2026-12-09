@@ -22,13 +22,13 @@ path = "src/main.rs"
 # the fleet zenoh version per docs/design/zenoh-version-pinning.md.
 zenoh = { version = "=1.10.2", features = ["unstable"] }
 tokio = { version = "1", features = ["full"] }
-axum = { version = "0.7", features = ["ws"] }
+axum = { version = "0.8", features = ["ws"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 # Throwaway CA + leaf minting with the URI-SAN grammar. 0.13 gives self_signed /
 # signed_by + Ia5String SAN types (this code is written against the 0.13.2 API).
-rcgen = "=0.13.2"
+rcgen = "=0.14.8"
 # features: v10 moved the algorithm backends behind a feature and its DEFAULT
 # ("use_pem") selects none. Without one, CryptoProvider::from_crate_features()
 # yields a sentinel whose verifier panics -- cargo check stays clean and
@@ -36,8 +36,8 @@ rcgen = "=0.13.2"
 # Keep the same JWT API and validation policy while avoiding the legacy
 # RustCrypto curve dependencies affected by RUSTSEC-2026-0387. This is the
 # ordinary AWS-LC backend; no FIPS claim is made for this application.
-jsonwebtoken = { version = "10", features = ["aws_lc_rs"] }
-x509-parser = "0.16"
+jsonwebtoken = { version = "12", features = ["aws_lc_rs"] }
+x509-parser = "0.18"
 anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
@@ -47,7 +47,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 unsafe_code = "forbid"
 
 [dev-dependencies]
-base64 = "0.22"
+base64 = "0.23"
 
 # Finding F-614: the published zenoh-link-tls shares one TLS stream between
 # its read and write tasks. This patched 1.9.0 copy fixes that; every other

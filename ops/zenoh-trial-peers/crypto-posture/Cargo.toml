@@ -36,13 +36,13 @@ repository = "https://github.com/usareur-af/goatcore"
 zenoh = { version = "=1.10.2", features = ["unstable"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time", "sync"] }
 clap = { version = "4", features = ["derive", "env"] }
-prost = "0.13"
+prost = "0.14"
 anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-ureq = { version = "2", default-features = false }
+ureq = { version = "3", default-features = false }
 # Raw-TLS probe client. aws-lc-rs + prefer-post-quantum so a PQ router
 # negotiates X25519MLKEM768; ring kept so the same binary can also mount a
 # classical probe if ever needed. NOT the fips feature — the probe is a

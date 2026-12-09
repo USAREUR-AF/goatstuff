@@ -35,7 +35,7 @@ ignored = ["rustls-webpki"]
 version = "0.1.82"
 
 [dependencies.base64]
-version = "0.22.1"
+version = "0.23.1"
 
 [dependencies.quinn]
 version = "0.11.5"
@@ -56,7 +56,7 @@ version = "2.1.3"
 version = "1.8.0"
 
 [dependencies.rustls-webpki]
-version = "=0.103.16"
+version = "=0.103.17"
 
 [dependencies.secrecy]
 version = "0.8.0"
@@ -87,10 +87,10 @@ features = ["rt"]
 version = "0.1"
 
 [dependencies.webpki-roots]
-version = "0.26.5"
+version = "1.0.11"
 
 [dependencies.x509-parser]
-version = "0.16.0"
+version = "0.18.1"
 
 [dependencies.zenoh-config]
 version = "1.0.4"
