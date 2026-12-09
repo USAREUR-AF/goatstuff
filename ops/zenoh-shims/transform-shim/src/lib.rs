@@ -481,8 +481,12 @@ pub struct Converted {
     pub encoding: String,
 }
 
+/// The engine reads and writes the four text wires as text and every other wire as hex
+/// text: `bits`, `protobuf`, `tlv` and, from engine-spec 0.28, `cbor`. Naming the text
+/// wires, not the binary ones, keeps the shim building against a library with a wire it
+/// does not name.
 fn is_binary(wire: Wire) -> bool {
-    matches!(wire, Wire::Bits | Wire::Protobuf | Wire::Tlv)
+    !matches!(wire, Wire::Xml | Wire::Json | Wire::GeoJson | Wire::Text)
 }
 
 fn default_encoding(wire: Wire, format: &str) -> String {
@@ -491,11 +495,11 @@ fn default_encoding(wire: Wire, format: &str) -> String {
         Wire::Json => "application/json",
         Wire::GeoJson => "application/geo+json",
         Wire::Protobuf => "application/protobuf",
-        Wire::Bits => "application/octet-stream",
-        // Tag-length-value records (engine-spec 0.13), binary as `bits` is.
-        Wire::Tlv => "application/octet-stream",
         // One record of ASCII text (engine-spec 0.10), carried as it is.
         Wire::Text => "text/plain",
+        // `bits`, tag-length-value records (engine-spec 0.13) and any other binary wire,
+        // `cbor` (engine-spec 0.28) included; a route's `encoding` names a closer type.
+        _ => "application/octet-stream",
     };
     // Zenoh's `<type>;<schema>` form: the schema names the pack.
     format!("{mime};{format}")
@@ -924,5 +928,32 @@ pub async fn run(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod wire_tests {
+    use super::*;
+
+    #[test]
+    fn text_wires_are_carried_as_text_and_the_others_as_bytes() {
+        for w in [Wire::Xml, Wire::Json, Wire::GeoJson, Wire::Text] {
+            assert!(!is_binary(w), "{w:?}");
+        }
+        for w in [Wire::Bits, Wire::Protobuf, Wire::Tlv] {
+            assert!(is_binary(w), "{w:?}");
+        }
+        assert_eq!(
+            default_encoding(Wire::Bits, "nmea"),
+            "application/octet-stream;nmea"
+        );
+        assert_eq!(
+            default_encoding(Wire::Tlv, "x"),
+            "application/octet-stream;x"
+        );
+        assert_eq!(
+            default_encoding(Wire::Protobuf, "cot-protobuf"),
+            "application/protobuf;cot-protobuf"
+        );
     }
 }
