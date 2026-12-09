@@ -25,6 +25,9 @@ concurrency:
   group: goatmap-scope-guard-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   scope-guard:
     name: forgeable-header guard + scope tests

@@ -50,6 +50,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        # zizmor: ignore[cache-poisoning] cache serves this test job only; the image is built from its Dockerfile in a separate job
         with:
           workspaces: ops/serve/trust-sandbox/orchestrator -> target
       - name: Locked production JWT/JWKS tests
@@ -174,9 +175,11 @@ jobs:
         env:
           META_JSON: ${{ steps.meta.outputs.json }}
         run: |
-          docker buildx imagetools create \
-            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$META_JSON") \
-            $(printf "${{ env.REGISTRY_IMAGE }}@sha256:%s " *)
+          tag_args=()
+          while IFS= read -r tag; do tag_args+=(-t "$tag"); done < <(jq -r '.tags[]' <<< "$META_JSON")
+          sources=()
+          for digest in *; do sources+=("${REGISTRY_IMAGE}@sha256:${digest}"); done
+          docker buildx imagetools create "${tag_args[@]}" "${sources[@]}"
 
       - name: Inspect image
-        run: docker buildx imagetools inspect ${{ env.REGISTRY_IMAGE }}:sha-$(git rev-parse --short HEAD)
+        run: docker buildx imagetools inspect "${REGISTRY_IMAGE}:sha-$(git rev-parse --short HEAD)"

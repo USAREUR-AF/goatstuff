@@ -60,6 +60,7 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        # zizmor: ignore[cache-poisoning] cache serves this test job only; the image is built from its Dockerfile in a separate job
         with:
           workspaces: ops/zenoh-trial-peers/audit-subscriber
       - name: S3 HTTPS and verifier regression tests
