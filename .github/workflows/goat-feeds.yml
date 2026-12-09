@@ -22,8 +22,8 @@ jobs:
       run:
         working-directory: ops/serve/goat-feeds
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: ops/serve/goat-feeds/go.mod
       - run: go vet ./...
@@ -32,7 +32,7 @@ jobs:
       - run: node --check web/app.js
       - name: build for every fleet platform (linux/amd64, linux/arm64)
         run: ./build.sh "ci-${GITHUB_SHA::7}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: goat-feeds-binaries
           path: ops/serve/goat-feeds/dist/
@@ -54,8 +54,8 @@ jobs:
       run:
         working-directory: ops/serve/goat-feeds
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: ops/serve/goat-feeds/go.mod
       - name: store and API against Postgres
@@ -79,11 +79,11 @@ jobs:
       run:
         working-directory: ops/serve/goat-feeds/e2e
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: ops/serve/goat-feeds/go.mod
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
           cache: 'npm'
@@ -99,7 +99,7 @@ jobs:
         run: npx playwright test --reporter=list,html
       - name: screenshots and report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: goat-feeds-e2e
           path: |

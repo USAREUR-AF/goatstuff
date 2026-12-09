@@ -23,3 +23,82 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+
+  # Action revisions in workflows are pinned to full commit SHAs with the
+  # version in a trailing comment. Dependabot moves the SHA and the comment
+  # together, so a pin is reviewed and moved rather than left behind its tag.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "chore(deps)"
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+
+  # One entry per Cargo.lock. Zenoh and the vendored zenoh-link-tls copies move
+  # as one unit with goatcore's pin (upstream-pins.yml), and panoscope-core is a
+  # git pin on a goatcore commit, so Dependabot never proposes those.
+  - package-ecosystem: cargo
+    directories:
+      - /crates
+      - /ops/flashlight
+      - /ops/goat-topology
+      - /ops/goat-trashgoat
+      - /ops/panoscope
+      - /ops/serve/trust-sandbox/orchestrator
+      - /ops/zenoh-shims/feeds-shim
+      - /ops/zenoh-shims/rest-pub-bridge
+      - /ops/zenoh-shims/transform-shim
+      - /ops/zenoh-trial-peers/audit-subscriber
+      - /ops/zenoh-trial-peers/crypto-posture
+      - /ops/zenoh-trial-peers/fabric-crawler
+      - /ops/zenoh-trial-peers/fabric-health
+      - /ops/zenoh-trial-peers/loadgen
+      - /ops/zenoh-trial-peers/mesh-health
+      - /ops/zenoh-trial-peers/node-net-health
+      - /ops/zenoh-trial-peers/ntp-health-pub
+      - /ops/zenoh-trial-peers/peer-health
+      - /ops/zenoh-trial-peers/peering-health
+      - /ops/zenoh-trial-peers/presence-health
+      - /ops/zenoh-trial-peers/surface-visit-audit
+      - /ops/zenoh-trial-peers/synth-vendor
+      - /ops/zenoh-trial-peers/time-health
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      cargo:
+        patterns: ["*"]
+    commit-message:
+      prefix: "chore(deps)"
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: "zenoh*"
+      - dependency-name: "panoscope-core"
+
+  - package-ecosystem: gomod
+    directories:
+      - /ops/herd-connector
+      - /ops/serve/goat-feeds
+      - /ops/serve/zenoh-sandbox/vendor-tool
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      gomod:
+        patterns: ["*"]
+    commit-message:
+      prefix: "chore(deps)"
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
