@@ -4,6 +4,11 @@
 # version, made deliberately.
 name: zenoh-feeds-shim
 version: "1.0.4"
+adoption:
+  version: "1.0.4"
+  published: "2024-12-05"
+  published_from: "upstream GitHub release"
+  adopted: "2026-12-10"
 summary: Shim that talks to a Zenoh 1.0.4 peer; pinned to the peer, not the fleet.
 upstream:
   github: eclipse-zenoh/zenoh

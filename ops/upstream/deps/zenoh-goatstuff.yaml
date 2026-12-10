@@ -10,6 +10,11 @@
 # zenoh-feeds-shim.yaml (speaks Zenoh 1.0.4 to its peer by design).
 name: zenoh-goatstuff
 version: "1.10.2"
+adoption:
+  version: "1.10.2"
+  published: "2026-10-28"
+  published_from: "upstream GitHub release"
+  adopted: "2026-12-10"
 summary: Fabric services and surfaces built in goatstuff; clients of the fleet router.
 upstream:
   github: eclipse-zenoh/zenoh

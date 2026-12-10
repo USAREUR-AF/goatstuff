@@ -4,6 +4,11 @@
 # It trails the fleet zenoh version only while that change is pending.
 name: zenoh-sandbox
 version: "1.9.0"
+adoption:
+  version: "1.9.0"
+  published: "2026-04-10"
+  published_from: "upstream GitHub release"
+  adopted: "2026-12-10"
 summary: Browser playground; self-contained router + remote_api plugin + zenoh-ts unit.
 upstream:
   github: eclipse-zenoh/zenoh-ts
