@@ -19,9 +19,9 @@ of its inputs.
   zenoh_tls_link   any Cargo.lock or Cargo.toml, a vendored zenoh-link-tls copy,
            ops/flashlight/ or ops/zenoh-shims/feeds-shim/.
   go       a path inside a Go module (a directory holding go.mod).
-  python   every path except Rust or Go sources and their manifests, and documents
-           (Markdown, or docs/ outside docs/design-system/): its tests read files
-           anywhere under ops/.
+  python   every path except Rust or Go sources and their manifests: its tests read
+           files anywhere in the tree, Markdown and docs/ included (a changelog under
+           ops/, a schema under docs/, the gym's documents).
 no-identifiers is not gated: it runs on every change.
 """
 import argparse
@@ -85,12 +85,6 @@ def under(path: str, prefix: str) -> bool:
     return path == prefix or path.startswith(prefix.rstrip("/") + "/")
 
 
-def is_document(path: str) -> bool:
-    if under(path, "docs/design-system"):
-        return False
-    return path.endswith(".md") or under(path, "docs")
-
-
 def is_rust_or_go_source(path: str) -> bool:
     name = Path(path).name
     return (path.endswith((".rs", ".go")) or name in ("Cargo.toml", "Cargo.lock", "go.mod", "go.sum",
@@ -122,7 +116,7 @@ def classify(paths: list[str], event: str, root: Path = ROOT) -> tuple[bool, dic
             jobs.append("zenoh_tls_link")
         if any(under(p, m) for m in modules):
             jobs.append("go")
-        if not (is_document(p) or is_rust_or_go_source(p)):
+        if not is_rust_or_go_source(p):
             jobs.append("python")
         for j in jobs:
             if j in need:
@@ -134,7 +128,9 @@ def classify(paths: list[str], event: str, root: Path = ROOT) -> tuple[bool, dic
 
 
 def changed(root: Path, base: str, head: str) -> list[str]:
-    out = subprocess.run(["git", "-C", str(root), "diff", "--name-only", f"{base}...{head}"],
+    # --no-renames: a moved file is listed by its old path as well as its new one, so a
+    # move out of crates/ still runs rust.
+    out = subprocess.run(["git", "-C", str(root), "diff", "--name-only", "--no-renames", f"{base}...{head}"],
                          capture_output=True, text=True, check=True).stdout
     return [p for p in out.splitlines() if p]
 
@@ -146,10 +142,11 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--head", default="HEAD")
     ap.add_argument("--files", nargs="*")
     a = ap.parse_args(argv)
+    paths: list[str] = []
     if a.files is not None:
         paths = a.files
     elif a.event in FULL_EVENTS:
-        paths = []
+        pass
     elif a.base:
         paths = changed(ROOT, a.base, a.head)
     else:

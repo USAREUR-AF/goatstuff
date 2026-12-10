@@ -14,7 +14,7 @@ request, whatever it changed.
 
 The `changes` job runs `ops/ci/ci-changes.py`, which reads the pull request's changed
 paths and says which jobs can be affected. A job none of whose inputs changed is skipped.
-The rules lean towards running:
+The rules lean towards running. A moved file counts by its old path as well as its new one (`git diff --no-renames`):
 
 | Job | Runs when a changed path is |
 |---|---|
@@ -23,7 +23,7 @@ The rules lean towards running:
 | `rust-workspaces` | under one of the matrix directories, or a file one of them compiles in |
 | `zenoh-tls-link` | any `Cargo.lock` or `Cargo.toml`, a vendored `zenoh-link-tls` copy, `ops/flashlight/` or `ops/zenoh-shims/feeds-shim/` |
 | `go` | inside a Go module (a directory holding `go.mod`) |
-| `python-and-ansible` | anything but Rust or Go sources and their manifests, and documents (Markdown, or `docs/` outside `docs/design-system/`): its tests read files anywhere under `ops/` |
+| `python-and-ansible` | anything but Rust or Go sources and their manifests: its tests read files anywhere in the tree, Markdown and `docs/` included (a changelog under `ops/`, a schema under `docs/design/schemas/`) |
 | `no-identifiers` | every change (not gated) |
 
 ## The one check to require
@@ -42,8 +42,8 @@ The last 40 merged pull requests, each with its own `pull_request` run of `ci.ym
 
 | | Before | With `changes` |
 |---|---:|---:|
-| jobs run | 709 | 211 |
-| runner-minutes | 785 | 280 |
+| jobs run | 709 | 212 |
+| runner-minutes | 785 | 282 |
 
-Of the 505 minutes the classification leaves out, `rust-workspaces` is 356,
-`zenoh-tls-link` 61, `rust` 55, `go` 19 and `python-and-ansible` 13.
+Of the 503 minutes the classification leaves out, `rust-workspaces` is 356,
+`zenoh-tls-link` 61, `rust` 55, `go` 19 and `python-and-ansible` 11.
