@@ -7,7 +7,7 @@ Thank you for working on goat. This page is the whole process; nothing else is r
 1. Fork, or branch from `main` if you have write access. Branch names: `feat/<topic>`, `fix/<topic>`, `docs/<topic>`.
 2. Make the change. Run the gates that apply (below). Add or update the design document in the same change when behaviour or topology changes.
 3. Commit with a [Conventional Commits](https://www.conventionalcommits.org/) subject and a DCO sign-off: `git commit -s -m "fix(zenoh): …"`.
-4. Open a pull request against `main`. Fill the template. One approving review from a code owner merges it, by squash.
+4. Open a pull request against `main`. Fill the template, and scan its text first ([Before you open a pull request](#before-you-open-a-pull-request)). One approving review from a code owner merges it, by squash.
 
 ## Commits
 
@@ -29,6 +29,24 @@ Every check that has a script here can be run locally before you push. The ones 
 | Shell | `shellcheck` · `ops/ci/check-bash-portability.sh` (scripts must run on bash 3.2) |
 
 The pull-request workflow runs the same scripts. A red gate names the script, so the fix is reproducible locally. The fuller set of documentation gates, and the decision record, live in [`goatcore`](https://github.com/usareur-af/goatcore).
+
+## Before you open a pull request
+
+A pull request's title and body, an issue, and every comment are public the moment they are posted. The `leak-gate` check scans a pull request's title and body only after that, and GitHub keeps every earlier version of a text in its edit history. So scan the text first. A maintainer's clone has the command, installed with the pre-push leak scan and using the same private list of deployment names as the leak gate:
+
+```bash
+git public-text-scan < pr-body.md
+```
+
+It prints `hit on line N` for each line that names a deployment, never the name, and exits non-zero. Reword that line to say what the change does, using the example goatnet `zagros` where an example is needed. A clone without the command (anyone outside the maintainers) relies on the `leak-gate` check, which reports a hit by part and line.
+
+### If identifying text reached a public page
+
+1. **Rename in place.** Edit the title, body or comment so the name is gone, and scan the new text first.
+2. **Check the rest of the branch.** Its commit messages and comments can carry the same name: `git log origin/main..HEAD --format=%B | git public-text-scan`. Reword a commit that carries it and push with `git push --force-with-lease`.
+3. **See the leak gate pass.** The edit starts a new `leak-gate` run with the new text; re-running an older run scans the text that run had. `gh pr checks <number>` shows it pass at the current head.
+4. **Delete the earlier revisions.** In the web UI only: on the body or comment, click **edited**, pick each revision that carries the name, and choose **Delete revision from history**. A title's earlier text stays in the timeline's "changed the title" entry, which only GitHub Support can remove; a maintainer asks them.
+5. **Record it.** A maintainer records the page, the part and steps 1 to 4 in the maintainers' private register, without the name.
 
 ## Design documents
 
