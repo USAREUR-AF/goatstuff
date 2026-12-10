@@ -28,6 +28,38 @@ demo traffic. Distinct from:
 The name is deliberately undignified — anything trashgoat does is
 suspect by construction; consumers should never depend on it.
 
+## Runs nightly in CI as well as operator-fired
+
+trashgoat has two users. An operator fires it by hand from the portal
+against a goatnet, as the rest of this document describes. It also runs
+every night in goatcore's CI, headless, as axis 2 of the nightly chaos run
+([goatcore ADR 1322](https://github.com/usareur-af/goatcore/blob/main/docs/adr/INDEX.md)):
+designed, not built.
+
+- **What runs it.** A scenario runner in goatcore plays the portal's part:
+  for each scenario it publishes the spec on
+  `ops/trashgoat/control/<spec-id>/v1` (the control wire contract below,
+  unchanged), activates it, waits for its cadence, then pauses and cleanses
+  it. No portal and no operator are involved.
+- **Where.** A fabric the CI job starts for the run (a goat Zenoh router
+  with a storage for `trashgoat/**`, the audit subscriber, and a canary
+  publisher and subscriber on a key outside `trashgoat/**`), with trashgoat
+  from its published image `ghcr.io/usareur-af/goat-trashgoat`, pinned by
+  digest. Never a standing goatnet.
+- **Scenarios.** Files in goatcore, one per scenario, each a trashgoat spec
+  plus its checks: an oversized payload above each threshold of the sizing
+  table in goatcore's
+  [`pubsub-best-practices.md` §5](https://github.com/usareur-af/goatcore/blob/main/docs/design/pubsub-best-practices.md),
+  malformed shapes, a rate spike at the 100 Hz cap, and a slow subscriber.
+- **Checks.** No silent drop above the thresholds; no starvation of the
+  canary subscriber; the audit records every publish; storage returns to its
+  size after the cleanse; the fabric stays up. Results go to the job summary
+  and an artifact, report-only until a later goatcore decision makes them
+  gating.
+- **What this means for changes here.** The control wire contract and the
+  spec shape are now read by a second client. A change to either is matched
+  in goatcore's scenario runner in the same release.
+
 ## Namespace + identity
 
 - **Vendor / URI-SAN identity:** `trashgoat` (single cert minted via
@@ -207,6 +239,7 @@ The runner (PR #2) gets:
 | **#1 (merged)** | Phase A planning: design doc + tracker + CLAUDE.md pointer. No code. |
 | **#2 (merged)** | Portal substrate: `trashgoat_specs` SQLite table; `/api/admin/trashgoat/specs` CRUD + lifecycle endpoints; `/admin/trashgoat.html` UI; portal publishes control-topic messages on state change (no consumer yet); no data traffic generated. |
 | **#3 (this PR)** | `goat-trashgoat` Rust binary at [`ops/goat-trashgoat/`](../../ops/goat-trashgoat/): subscribes to `ops/trashgoat/control/**`, runs specs per their cadence, issues `z_delete` on cleanse. Cold-start replay via `session.get`. `protobuf_shape` is a JSON-envelope stub in v1 (full impl when descriptor-set lookup substrate exists). Ansible role at [`ops/ansible/roles/goat-trashgoat/`](../../ops/ansible/roles/goat-trashgoat/) + apply playbook + deploy-history ledger per ADR 0859 + CI workflow at [`.github/workflows/goat-trashgoat-image.yml`](../../.github/workflows/goat-trashgoat-image.yml). Default `goat_trashgoat_enabled: false` keeps the role harmless until operator-fired live-fire. |
+| Nightly (designed) | Headless runs from goatcore's nightly chaos job (see [Runs nightly in CI](#runs-nightly-in-ci-as-well-as-operator-fired)); no change to the runner binary or the control contract. |
 | #4 (future) | Optional polish — structured form editors for `payload_spec` + `cadence_spec`; richer per-spec stats (live publish-rate, byte-rate, last-error); cross-link from panoscope side-panel ("show this peer's spec"); real protobuf encoding via shared descriptor cache. |
 
 After PR #2 lands, the operator can fire a 12.5 MB shot via the UI
