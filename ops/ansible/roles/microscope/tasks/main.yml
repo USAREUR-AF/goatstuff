@@ -44,6 +44,28 @@
       cookie_secret are unset — the fence would deploy broken-open.
   when: microscope_oauth2_proxy_enabled
 
+# Mutual TLS from the front door (defaults: microscope_oauth2_proxy_listener_mtls).
+# The route to 4443 works only when the door runs the build that serves it and
+# Traefik has its own SVID to present (traefik_backend_mtls, goatcore
+# traefik-acme); either missing, the console goes dark behind a green play.
+- name: microscope | the mutual-TLS listener needs the door, its clients, its build and Traefik's SVID
+  ansible.builtin.assert:
+    that:
+      - microscope_oauth2_proxy_enabled | bool
+      - microscope_oauth2_proxy_listener_client_spiffe_ids | length > 0
+      - microscope_oauth2_proxy_listener_client_spiffe_ids | reject('regex', '^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$') | list | length == 0
+      - microscope_oauth2_proxy_mtls_image is regex('@sha256:[0-9a-f]{64}$')
+      - microscope_oauth2_proxy_mtls_image != microscope_oauth2_proxy_image
+      - traefik_backend_mtls | default(false) | bool
+    fail_msg: >-
+      microscope_oauth2_proxy_listener_mtls is on, so: microscope_oauth2_proxy_enabled
+      must be true (the listener is the door's); microscope_oauth2_proxy_listener_client_spiffe_ids
+      lists the admitted clients' paths under the trust domain (e.g. traefik);
+      microscope_oauth2_proxy_mtls_image is the goat-oauth2-proxy-fips build by
+      digest; and traefik_backend_mtls is true, so Traefik has an SVID to present.
+    quiet: true
+  when: microscope_oauth2_proxy_listener_mtls | bool
+
 - name: microscope | refuse an audit tail wired without its credentials
   ansible.builtin.assert:
     that:
@@ -225,6 +247,40 @@
   when: microscope_console_audit_mount_enabled
   become: true
 
+# The door's SVID directory: written by the spiffe-helper sidecar, read by the
+# door, both uid 65532.
+- name: microscope | the door's SVID directory
+  ansible.builtin.file:
+    path: "{{ microscope_oauth2_proxy_svid_dir }}"
+    state: directory
+    owner: "65532"
+    group: "65532"
+    mode: "0700"
+  become: true
+  when: microscope_oauth2_proxy_listener_mtls | bool
+
+- name: microscope | the door's spiffe-helper config
+  ansible.builtin.template:
+    src: spiffe-helper.conf.j2
+    dest: "{{ microscope_compose_dir }}/spiffe-helper.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  when: microscope_oauth2_proxy_listener_mtls | bool
+
+# The door's identity, spiffe://<trust domain>/oauth2-proxy-microscope: the
+# server ID Traefik's serversTransport spiffe-oauth2-proxy-microscope accepts on
+# 4443. The task file is goatcore's, beside this role in the assembled tree.
+- name: microscope | SPIRE entry for the door's sidecar
+  ansible.builtin.include_tasks: "{{ role_path }}/../spire/tasks/entry.yml"
+  vars:
+    spire_entry_spiffe_id: oauth2-proxy-microscope
+    spire_entry_selector: "docker:label:com.docker.compose.service:oauth2-proxy-microscope-spiffe-helper"
+    spire_entry_dns_name: oauth2-proxy-microscope
+    spire_entry_state: present
+  when: microscope_oauth2_proxy_listener_mtls | bool
+
 - name: microscope | render docker-compose.yml
   ansible.builtin.template:
     src: docker-compose.yml.j2
@@ -256,6 +312,9 @@
   when: microscope_oauth2_proxy_enabled
   notify: microscope | recreate container
 
+# With the mutual-TLS listener off, the route renders before the stack comes
+# up: it goes to the door's 4180, which serves in both states. With it on, the
+# route renders only once the door serves 4443 (below).
 - name: microscope | render Traefik dynamic config
   ansible.builtin.template:
     src: traefik-microscope.yml.j2
@@ -264,6 +323,29 @@
     group: root
     mode: "0644"
   become: true
+  when: not (microscope_oauth2_proxy_listener_mtls | bool)
+
+# The door refuses to start without its certificate files, so the helper comes
+# up first and the door only once the certificate is on disk.
+- name: microscope | bring the door's spiffe-helper up first
+  ansible.builtin.command:
+    cmd: docker compose up -d oauth2-proxy-microscope-spiffe-helper
+    chdir: "{{ microscope_compose_dir }}"
+  become: true
+  register: microscope_helper_up
+  changed_when: "'Started' in microscope_helper_up.stderr or 'Created' in microscope_helper_up.stderr"
+  when: microscope_oauth2_proxy_listener_mtls | bool
+
+- name: microscope | the door's certificate is on disk
+  ansible.builtin.wait_for:
+    path: "{{ microscope_oauth2_proxy_svid_dir }}/svid.pem"
+    timeout: 120
+    msg: >-
+      oauth2-proxy-microscope-spiffe-helper wrote no certificate in 120 s. Check
+      the SPIRE entry oauth2-proxy-microscope under this host's agent and
+      `docker logs oauth2-proxy-microscope-spiffe-helper`.
+  become: true
+  when: microscope_oauth2_proxy_listener_mtls | bool
 
 - name: microscope | compose up
   ansible.builtin.command:
@@ -272,3 +354,36 @@
   become: true
   register: microscope_up
   changed_when: "'Started' in microscope_up.stderr or 'Recreated' in microscope_up.stderr or 'Created' in microscope_up.stderr"
+
+- name: microscope | the door's address on the Traefik network
+  ansible.builtin.command:
+    argv:
+      - docker
+      - inspect
+      - -f
+      - "{% raw %}{{json .NetworkSettings.Networks}}{% endraw %}"
+      - oauth2-proxy-microscope
+  become: true
+  register: microscope_door_networks
+  changed_when: false
+  when: microscope_oauth2_proxy_listener_mtls | bool
+
+- name: microscope | the door serves 4443
+  ansible.builtin.wait_for:
+    host: "{{ (microscope_door_networks.stdout | from_json)[microscope_traefik_network].IPAddress }}"
+    port: 4443
+    timeout: 120
+    msg: >-
+      oauth2-proxy-microscope does not listen on 4443 after 120 s; the route
+      stays on 4180. See `docker logs oauth2-proxy-microscope`.
+  when: microscope_oauth2_proxy_listener_mtls | bool
+
+- name: microscope | render Traefik dynamic config (route to the door's 4443)
+  ansible.builtin.template:
+    src: traefik-microscope.yml.j2
+    dest: "{{ microscope_traefik_dynamic_dir }}/{{ microscope_traefik_dynamic_filename }}"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  when: microscope_oauth2_proxy_listener_mtls | bool

@@ -115,6 +115,33 @@ microscope_oauth2_proxy_oidc_host_entry: "oauth2.{{ site_id | mandatory }}.{{ pu
 # and asserts it equals the matrix grant set exactly.
 microscope_oauth2_proxy_allowed_groups: "PLATFORM-ADMIN,IAM-ADMIN"
 
+# --- mutual TLS from the front door (ADR 1302 decision 2) ---------------
+# Off by default. On: the door serves a second listener, 0.0.0.0:4443, TLS 1.3
+# with its own SPIFFE certificate, spiffe://<trust domain>/oauth2-proxy-microscope,
+# and admits only a client whose certificate chains to the SPIRE bundle and
+# carries one of the listed SPIFFE IDs; Traefik's browser route goes to 4443
+# through the serversTransport spiffe-oauth2-proxy-microscope, which accepts
+# only the door's ID. The plain 4180 stays up beside it, so switching off is one
+# re-run. Needs Traefik's own SVID (traefik_backend_mtls, goatcore
+# traefik-acme). The same listener goatcore's oauth2-proxy-surface role gives
+# the other doors. The `-cli` router's direct service to microscope:9750 is not
+# the door's and does not change here.
+microscope_oauth2_proxy_listener_mtls: false
+# Paths under the trust domain of the clients admitted on 4443.
+microscope_oauth2_proxy_listener_client_spiffe_ids:
+  - traefik
+# The build that serves that listener: goat-oauth2-proxy-fips, by digest, the
+# one oauth2-proxy-surface pins (oauth2_proxy_surface_upstream_mtls_image). The
+# upstream image above has no client-certificate listener and no FIPS module.
+# Read only with the listener on.
+microscope_oauth2_proxy_mtls_image: "ghcr.io/usareur-af/goat-oauth2-proxy-fips:sha-e8e44be@sha256:07e92b7195a02a1f72ac299aef3020d4a55ee2ffc12030e68629adb390b08370"
+# Written by the oauth2-proxy-microscope-spiffe-helper sidecar, read by the
+# door; both run as 65532.
+microscope_oauth2_proxy_svid_dir: "/opt/oauth2-proxy-svid/microscope"
+microscope_oauth2_proxy_spire_socket_dir: "/run/spire/sockets"
+microscope_oauth2_proxy_spiffe_helper_image: "{{ spire_spiffe_helper_image | default('ghcr.io/spiffe/spiffe-helper:0.10.1@sha256:2402c34d83794aa24c127baa46e9732d653463f3bfcd39cda1313003ed60f8c9') }}"
+microscope_oauth2_proxy_trust_domain: "{{ spire_trust_domain | default(site_id ~ '.' ~ site_dns_zone) }}"
+
 # Block 94 sibling base URLs (empty = button hidden on consumers).
 microscope_sibling_panoscope: ""
 microscope_sibling_stethoscope: ""
