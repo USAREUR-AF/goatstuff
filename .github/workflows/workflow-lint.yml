@@ -9,11 +9,13 @@ on:
     paths:
       - ".github/**"
       - "ops/ci/check-action-pins-reachable.py"
+      - "ops/ci/test_check_action_pins_reachable.py"
   push:
     branches: [main]
     paths:
       - ".github/**"
       - "ops/ci/check-action-pins-reachable.py"
+      - "ops/ci/test_check_action_pins_reachable.py"
   workflow_dispatch:
 
 permissions:

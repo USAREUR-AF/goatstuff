@@ -113,3 +113,14 @@ def test_an_unreachable_repository_is_unsettled_not_passed(tmp_path, capsys, mon
 def test_paths_and_local_actions():
     assert mod.USES.match("      - uses: github/codeql-action/init@" + "a" * 40 + " # v4").group(1) == "github/codeql-action"
     assert mod.USES.match("      - uses: ./.github/actions/x") is None
+
+
+def test_the_default_cache_is_outside_the_checkout(world, tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    root = tmp_path / "repo"
+    workflow(root, [world["tagged"]])
+    assert mod.main([str(root), "--json"]) == 0
+    capsys.readouterr()
+    assert sorted(p.relative_to(root).as_posix() for p in root.rglob("*")) == [
+        ".github", ".github/workflows", ".github/workflows/ci.yml"]
+    assert (tmp_path / "home/.cache/goat-action-pins/action-pins.json").is_file()

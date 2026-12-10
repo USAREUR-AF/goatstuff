@@ -6,9 +6,9 @@
 Reads every `uses: <owner>/<repo>[/<path>]@<40-hex>` in ROOT's .github/workflows and
 .github/actions, and refuses (exit 1) any commit that is neither reachable from a tag of
 that action's repository nor from its default branch. A commit only on another branch
-(a branch upstream can rebuild, as dtolnay/rust-toolchain rebuilt 1.100.0 on
-2026-12-10) or only in a fork is refused: when that branch is rebuilt, the pin points at
-a commit with no history (zizmor's impostor-commit). Nothing is exempt.
+(a branch upstream can rebuild) or only in a fork is refused: when that branch is
+rebuilt, the pin points at a commit with no history (zizmor's impostor-commit). Nothing
+is exempt.
 
 How a commit is settled, cheapest first (git protocol, then the API only if git fails):
   1. `git ls-remote <repo>`: the commit is a tag's commit or the default branch's head.
@@ -16,8 +16,10 @@ How a commit is settled, cheapest first (git protocol, then the API only if git 
      `git for-each-ref --contains <sha>`: the commit is in their history. A commit the
      fetch does not bring is in neither, so it is refused.
   3. only when git itself fails (no network to the repository): GitHub's compare API,
-     default branch...sha, with $GITHUB_TOKEN.
-Each result is kept in the cache file (default .cache/action-pins.json under ROOT),
+     default branch...sha, with $GITHUB_TOKEN. This step sees the default branch only,
+     so a commit reachable only from a tag is unsettled there (exit 2), never passed.
+Each result is kept in the cache file (default ~/.cache/goat-action-pins/action-pins.json,
+outside every checkout, so a local run leaves nothing for git to pick up),
 keyed <owner>/<repo>@<sha>, so a re-run makes no call for a known commit. The run prints
 how many git and API calls it made.
 
@@ -115,7 +117,7 @@ def api_contains(repo: str, sha: str) -> bool | None:
         req = urllib.request.Request(f"https://api.github.com/repos/{repo}/compare/{default}...{sha}",
                                      headers={"Authorization": f"Bearer {token}"})
         status = json.load(urllib.request.urlopen(req, timeout=30)).get("status")
-        return status in ("identical", "behind")
+        return True if status in ("identical", "behind") else None
     except Exception:
         return None
 
@@ -132,11 +134,10 @@ def settle(repo: str, sha: str, cache_dir: Path) -> tuple[bool | None, str]:
     if got is not None:
         return got, ("in the default branch's or a tag's history" if got
                      else "on no tag and not in the default branch's history")
-    got = api_contains(repo, sha)
-    if got is not None:
-        return got, ("in the default branch's history (compare API)" if got
-                     else "not in the default branch's history (compare API)")
-    return None, "git and the API could not reach the repository"
+    if api_contains(repo, sha):
+        return True, "in the default branch's history (compare API)"
+    return None, ("git could not reach the repository, and the API did not find the commit "
+                  "in its default branch's history")
 
 
 def main(argv: list[str]) -> int:
@@ -146,7 +147,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
     root = Path(a.root).resolve()
-    cache_file = Path(a.cache) if a.cache else root / ".cache/action-pins.json"
+    cache_file = Path(a.cache) if a.cache else Path.home() / ".cache/goat-action-pins/action-pins.json"
     cache_dir = cache_file.parent / "action-pins-repos"
     cache_dir.mkdir(parents=True, exist_ok=True)
     cache = json.loads(cache_file.read_text()) if cache_file.exists() else {}
