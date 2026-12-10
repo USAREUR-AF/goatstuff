@@ -44,7 +44,7 @@ It prints `hit on line N` for each line that names a deployment, never the name,
 
 1. **Rename in place.** Edit the title, body or comment so the name is gone, and scan the new text first.
 2. **Check the rest of the branch.** Its commit messages and comments can carry the same name: `git log origin/main..HEAD --format=%B | git public-text-scan`. Reword a commit that carries it and push with `git push --force-with-lease`.
-3. **See the leak gate pass.** The edit starts a new `leak-gate` run with the new text; re-running an older run scans the text that run had. `gh pr checks <number>` shows it pass at the current head.
+3. **See the leak gate pass.** For a title or body, the edit starts a new `leak-gate` run with the new text (the gate reads titles, bodies and branch names, not comments); re-running an older run scans the text that run had. `gh pr checks <number>` shows it pass at the current head.
 4. **Delete the earlier revisions.** In the web UI only: on the body or comment, click **edited**, pick each revision that carries the name, and choose **Delete revision from history**. A title's earlier text stays in the timeline's "changed the title" entry, which only GitHub Support can remove; a maintainer asks them.
 5. **Record it.** A maintainer records the page, the part and steps 1 to 4 in the maintainers' private register, without the name.
 
