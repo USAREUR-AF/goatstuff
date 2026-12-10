@@ -4,7 +4,8 @@
 #
 # Fence chain:
 #   Traefik (mesh-only middleware, defense in depth)
-#     → oauth2-proxy-netvis:4180 (identity-admin group gate)
+#     → oauth2-proxy-netvis:4180 (identity-admin group gate); :4443 over mutual
+#       TLS with netvis_oauth2_proxy_listener_mtls on
 #       → netvis:9760 (its own fence, fail-closed)
 #
 # No CLI bearer bypass, unlike microscope. netvis has no CLI lens and adding a
@@ -38,8 +39,24 @@ http:
     {{ netvis_traefik_router_name }}:
       loadBalancer:
         servers:
-{% if netvis_oauth2_proxy_enabled %}
+{% if netvis_oauth2_proxy_enabled and (netvis_oauth2_proxy_listener_mtls | default(false) | bool) %}
+          # The door's mutual-TLS listener (netvis_oauth2_proxy_listener_mtls).
+          - url: "https://oauth2-proxy-netvis:4443"
+{% elif netvis_oauth2_proxy_enabled %}
           - url: "http://oauth2-proxy-netvis:4180"
 {% else %}
           - url: "http://netvis:9760"
+{% endif %}
+{% if netvis_oauth2_proxy_enabled and (netvis_oauth2_proxy_listener_mtls | default(false) | bool) %}
+        serversTransport: spiffe-oauth2-proxy-netvis
+
+  # Traefik reaches the door over mutual TLS (ADR 1302 decision 2): it presents
+  # its own SVID, spiffe://<trust domain>/traefik, and accepts only the door's,
+  # spiffe://<trust domain>/oauth2-proxy-netvis. Defined here, beside the route
+  # that names it, so the two always render together.
+  serversTransports:
+    spiffe-oauth2-proxy-netvis:
+      spiffe:
+        ids:
+          - "spiffe://{{ netvis_oauth2_proxy_trust_domain }}/oauth2-proxy-netvis"
 {% endif %}

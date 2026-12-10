@@ -41,7 +41,9 @@ services:
 
 {% if netvis_oauth2_proxy_enabled %}
   oauth2-proxy-netvis:
-    image: "{{ netvis_oauth2_proxy_image }}"
+    # With the mutual-TLS listener on, the goat-oauth2-proxy-fips build: the
+    # upstream image has no client-certificate listener.
+    image: "{{ netvis_oauth2_proxy_mtls_image if netvis_oauth2_proxy_listener_mtls | bool else netvis_oauth2_proxy_image }}"
     container_name: oauth2-proxy-netvis
     # Memory ceiling: 4x the 7-day peak working set, floor 512M. An unbounded
     # leak on a shared host takes the identity plane down with it.
@@ -54,6 +56,15 @@ services:
       - "{{ netvis_traefik_network }}"
     expose:
       - "4180"
+{% if netvis_oauth2_proxy_listener_mtls | bool %}
+      # The mutual-TLS listener Traefik's SPIFFE serversTransport dials,
+      # beside the plain 4180.
+      - "4443"
+    # The door's SPIFFE certificate, key and the SPIRE bundle, written by the
+    # spiffe-helper sidecar below (OAUTH2_PROXY_TLS_* in the env file).
+    volumes:
+      - "{{ netvis_oauth2_proxy_svid_dir }}:/svid:ro"
+{% endif %}
     # OIDC discovery hits the issuer's mesh-DNS name — pin it.
     extra_hosts:
       - "{{ netvis_oauth2_proxy_oidc_host_entry }}"
@@ -61,6 +72,38 @@ services:
       - oauth2-proxy-netvis.env
     labels:
       - "traefik.enable=false"
+{% if netvis_oauth2_proxy_listener_mtls | bool %}
+
+  # Fetches the door's X.509-SVID from the SPIRE agent's Workload API and keeps
+  # it current in the directory the door reads. The SPIRE entry
+  # oauth2-proxy-netvis selects this service by its compose label. Runs as
+  # 65532, the door's uid, so the 0600 key it writes is readable by the door.
+  # With the listener off it is not in this file, and `up --remove-orphans`
+  # removes it.
+  oauth2-proxy-netvis-spiffe-helper:
+    image: "{{ netvis_oauth2_proxy_spiffe_helper_image }}"
+    cap_drop:
+      - NET_RAW
+    container_name: oauth2-proxy-netvis-spiffe-helper
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    restart: unless-stopped
+    user: "65532:65532"
+    command: ["-config", "/etc/spiffe-helper/helper.conf"]
+    volumes:
+      - "{{ netvis_oauth2_proxy_spire_socket_dir }}:/run/spire/sockets:ro"
+      - "{{ netvis_compose_dir }}/spiffe-helper.conf:/etc/spiffe-helper/helper.conf:ro"
+      - "{{ netvis_oauth2_proxy_svid_dir }}:/svid"
+    # spiffe-helper 0.10.1 is distroless: nothing in it can run a probe. A stale
+    # certificate shows at Traefik, whose handshake to 4443 fails.
+    healthcheck:
+      test: ["NONE"]
+    network_mode: none
+    labels:
+      - "traefik.enable=false"
+{% endif %}
 {% endif %}
 
 networks:
