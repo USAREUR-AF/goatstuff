@@ -78,6 +78,9 @@ def env_lines(listener, **extra):
     return [l for l in text.splitlines() if l and not l.startswith("#")]
 
 
+# goatcore oauth2-proxy-surface.env.j2's listener lines with
+# oauth2_proxy_surface_listener_mtls on, name and value: the herd door's must be
+# exactly these, no more.
 LISTENER = [
     "OAUTH2_PROXY_HTTPS_ADDRESS=0.0.0.0:4443",
     "OAUTH2_PROXY_TLS_CERT_FILE=/svid/svid.pem",
@@ -124,10 +127,9 @@ class Route(unittest.TestCase):
 
 
 class Door(unittest.TestCase):
-    def test_env_on_adds_the_listener_and_keeps_4180(self):
+    def test_env_on_adds_exactly_the_surface_listener_and_keeps_4180(self):
         lines = env_lines(True)
-        for line in LISTENER:
-            self.assertIn(line, lines)
+        self.assertEqual([l for l in lines if l.startswith(("OAUTH2_PROXY_HTTPS_", "OAUTH2_PROXY_TLS_"))], LISTENER)
         self.assertIn("OAUTH2_PROXY_HTTP_ADDRESS=0.0.0.0:4180", lines)
 
     def test_env_off_has_no_listener(self):
@@ -188,11 +190,20 @@ class Tasks(unittest.TestCase):
         self.assertEqual(self.task("herd | render traefik dynamic config (route to the door's 4443)")["when"],
                          "herd_oauth2_proxy_listener_mtls | bool")
 
-    def test_off_the_route_renders_before_the_stack_moves(self):
-        self.assertLess(self.names.index("herd | render traefik dynamic config"),
-                        self.names.index("herd | bring the stack up"))
-        self.assertEqual(self.task("herd | render traefik dynamic config")["when"],
-                         "not (herd_oauth2_proxy_listener_mtls | bool)")
+    def test_off_the_route_goes_back_to_4180_before_anything_stops_4443(self):
+        # Rollback: the route file returns to 4180 first; only then is the
+        # sidecar removed and the door recreated without its 4443 listener.
+        order = [self.names.index(n) for n in (
+            "herd | render traefik dynamic config",
+            "herd | remove the door's spiffe-helper with the listener off",
+            "herd | bring the stack up",
+        )]
+        self.assertEqual(order, sorted(order))
+        for name in ("herd | render traefik dynamic config",
+                     "herd | remove the door's spiffe-helper with the listener off"):
+            self.assertEqual(self.task(name)["when"], "not (herd_oauth2_proxy_listener_mtls | bool)")
+        self.assertEqual(http(False)["services"]["herd"]["loadBalancer"]["servers"],
+                         [{"url": "http://oauth2-proxy-herd:4180"}])
 
     def test_refuses_the_listener_without_the_door_its_build_or_traefiks_svid(self):
         t = self.task("herd | the mutual-TLS listener needs the door, its clients, its build and Traefik's SVID")
