@@ -30,7 +30,28 @@ http:
           # Authenticated door (ADR 1163 / ADR 1176): the person is known to the
           # help desk as X-Forwarded-User / -Email / -Groups, and every visit is
           # a SurfaceVisitV1 from the door's request log.
+{% if help_oauth2_proxy_listener_mtls | default(false) | bool %}
+          # The door's mutual-TLS listener (help_oauth2_proxy_listener_mtls, the
+          # same switch authenticated-doors.yml passes to the door).
+          - url: "https://oauth2-proxy-help:4443"
+{% else %}
           - url: "http://oauth2-proxy-help:4180"
+{% endif %}
 {% else %}
           - url: "http://{{ help_desk_upstream_host }}:{{ help_desk_upstream_port }}"
+{% endif %}
+{% if (help_oauth2_proxy_enabled | default(false) | bool) and (help_oauth2_proxy_listener_mtls | default(false) | bool) %}
+        serversTransport: spiffe-oauth2-proxy-help
+{% endif %}
+{% if (help_oauth2_proxy_enabled | default(false) | bool) and (help_oauth2_proxy_listener_mtls | default(false) | bool) %}
+
+  # Traefik reaches the door over mutual TLS (ADR 1302 decision 2): it presents
+  # its own SVID, spiffe://<trust domain>/traefik, and accepts only the door's,
+  # spiffe://<trust domain>/oauth2-proxy-help. Defined here, beside the route
+  # that names it, so the two always render together.
+  serversTransports:
+    spiffe-oauth2-proxy-help:
+      spiffe:
+        ids:
+          - "spiffe://{{ spire_trust_domain | default(site_id ~ '.' ~ site_dns_zone) }}/oauth2-proxy-help"
 {% endif %}

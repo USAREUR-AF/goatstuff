@@ -64,6 +64,44 @@
       loop_control:
         label: "{{ item.door }}"
 
+    # <door>_oauth2_proxy_listener_mtls moves a route from the door's 4180 to its
+    # mutual-TLS listener on 4443 (ADR 1302 decision 2). The route only works when
+    # Traefik has its own SVID (traefik_backend_mtls, goatcore's traefik-acme) and
+    # the running door already serves 4443 (authenticated-doors.yml with the same
+    # switch, run first). Off again: this playbook first, back to 4180, which
+    # stayed up; then authenticated-doors.yml.
+    - name: Read which doors serve the mutual-TLS listener
+      ansible.builtin.command:
+        argv: [docker, inspect, -f, "{% raw %}{{range .Config.Env}}{{println .}}{{end}}{% endraw %}", "oauth2-proxy-{{ item.door }}"]
+      register: authenticated_doors_listener_env
+      changed_when: false
+      when: item.enabled | bool and item.listener | bool
+      loop:
+        - {door: dataflows, enabled: "{{ dataflows_oauth2_proxy_enabled | default(false) }}",
+           listener: "{{ dataflows_oauth2_proxy_listener_mtls | default(false) }}"}
+        - {door: help, enabled: "{{ (help_oauth2_proxy_enabled | default(false)) and ((help_desk_upstream_host | default('')) | length > 0) }}",
+           listener: "{{ help_oauth2_proxy_listener_mtls | default(false) }}"}
+      loop_control:
+        label: "{{ item.door }}"
+
+    - name: Refuse to route a surface to a 4443 the door or Traefik cannot serve
+      ansible.builtin.assert:
+        that:
+          - traefik_backend_mtls | default(false) | bool
+          - "'OAUTH2_PROXY_HTTPS_ADDRESS=0.0.0.0:4443' in result.stdout_lines"
+        fail_msg: >-
+          REFUSING: {{ result.item.door }}_oauth2_proxy_listener_mtls is true, but
+          {{ 'traefik_backend_mtls is off, so Traefik has no SVID to present'
+             if not (traefik_backend_mtls | default(false) | bool) else
+             'the running oauth2-proxy-' ~ result.item.door ~ ' does not serve 4443' }}.
+          Turn traefik_backend_mtls on (goatcore traefik-acme) and run
+          authenticated-doors.yml with the same switch first.
+      when: result is not skipped
+      loop: "{{ authenticated_doors_listener_env.results }}"
+      loop_control:
+        loop_var: result
+        label: "{{ result.item.door }}"
+
   tasks:
     # NOT gated on dataflows_oauth2_proxy_enabled. The role picks its upstream from
     # that flag, so it must run in BOTH directions: gating the render on "on"
