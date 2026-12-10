@@ -5,8 +5,16 @@ edition = "2021"
 license = "Apache-2.0"
 description = "Admin-gated per-entity behavior lens: capability + activity timeline + denials across every identity layer (ADR 1090)"
 
+[workspace]
+
+[features]
+fips = ["dep:aws-lc-fips-sys", "dep:rustls", "dep:aws-lc-rs"]
+
 [dependencies]
-panoscope-core = { workspace = true }
+aws-lc-fips-sys = { version = "=0.13.11", optional = true }
+aws-lc-rs = { version = "=1.17.1", default-features = false, features = ["fips"], optional = true }
+rustls = { version = "=0.23.43", default-features = false, features = ["std", "fips"], optional = true }
+panoscope-core = { git = "https://github.com/usareur-af/goatcore", rev = "941a40ef79675a91f4713eb9a599d6b5b37e55a0" }
 tokio = { version = "1", features = ["full"] }
 futures = "0.3"
 axum = { version = "0.7", features = ["macros"] }
@@ -24,3 +32,12 @@ anyhow = "1"
 async-trait = "0.1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 16
+strip = true
+
+[patch.crates-io]
+rustls = { path = "../../vendor/rustls" }
+rustls-webpki = { path = "../../vendor/rustls-webpki" }

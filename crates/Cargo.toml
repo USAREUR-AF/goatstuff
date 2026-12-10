@@ -11,11 +11,11 @@
 
 [workspace]
 resolver = "2"
+exclude = ["microscope"]
 members = [
     "stethoscope-checks",
     "stethoscope",
     "flashlight-analytics",
-    "microscope",
     "netvis",
 ]
 
