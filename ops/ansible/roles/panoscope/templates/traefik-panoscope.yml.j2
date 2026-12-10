@@ -47,11 +47,27 @@ http:
     {{ panoscope_traefik_router_name }}:
       loadBalancer:
         servers:
-{% if panoscope_oauth2_proxy_enabled %}
+{% if panoscope_oauth2_proxy_enabled and (panoscope_oauth2_proxy_listener_mtls | default(false) | bool) %}
+          # The door's mutual-TLS listener (panoscope_oauth2_proxy_listener_mtls).
+          - url: "https://oauth2-proxy-panoscope:4443"
+{% elif panoscope_oauth2_proxy_enabled %}
           # ADR 1073: route through the viewer-identity sidecar so every
           # request reaches panoscope with X-Auth-Request-* headers. The
           # mesh-only middleware above stays as defense-in-depth.
           - url: "http://oauth2-proxy-panoscope:4180"
 {% else %}
           - url: "http://panoscope:8080"
+{% endif %}
+{% if panoscope_oauth2_proxy_enabled and (panoscope_oauth2_proxy_listener_mtls | default(false) | bool) %}
+        serversTransport: spiffe-oauth2-proxy-panoscope
+
+  # Traefik reaches the door over mutual TLS (ADR 1302 decision 2): it presents
+  # its own SVID, spiffe://<trust domain>/traefik, and accepts only the door's,
+  # spiffe://<trust domain>/oauth2-proxy-panoscope. Defined here, beside the
+  # route that names it, so the two always render together.
+  serversTransports:
+    spiffe-oauth2-proxy-panoscope:
+      spiffe:
+        ids:
+          - "spiffe://{{ panoscope_oauth2_proxy_trust_domain }}/oauth2-proxy-panoscope"
 {% endif %}

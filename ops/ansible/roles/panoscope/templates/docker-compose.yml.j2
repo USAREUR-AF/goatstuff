@@ -54,13 +54,24 @@ services:
   # the app can scope its view. Traefik routes to :4180 when enabled (see
   # traefik-panoscope.yml.j2); panoscope itself stays un-exposed.
   oauth2-proxy-panoscope:
-    image: "{{ panoscope_oauth2_proxy_image }}"
+    # With the mutual-TLS listener on, the goat-oauth2-proxy-fips build: the
+    # upstream image has no client-certificate listener.
+    image: "{{ panoscope_oauth2_proxy_mtls_image if panoscope_oauth2_proxy_listener_mtls | bool else panoscope_oauth2_proxy_image }}"
     container_name: oauth2-proxy-panoscope
     restart: unless-stopped
     networks:
       - "{{ panoscope_traefik_network }}"
     expose:
       - "4180"
+{% if panoscope_oauth2_proxy_listener_mtls | bool %}
+      # The mutual-TLS listener Traefik's SPIFFE serversTransport dials,
+      # beside the plain 4180.
+      - "4443"
+    # The door's SPIFFE certificate, key and the SPIRE bundle, written by the
+    # spiffe-helper sidecar below (OAUTH2_PROXY_TLS_* in the env file).
+    volumes:
+      - "{{ panoscope_oauth2_proxy_svid_dir }}:/svid:ro"
+{% endif %}
     extra_hosts:
       # F-126: the container's embedded resolver can't reach mesh CoreDNS
       # on :5353, so the OIDC issuer hostname pins to the mgmt-host mesh IP.
@@ -69,6 +80,37 @@ services:
       - oauth2-proxy-panoscope.env
     labels:
       - "traefik.enable=false"
+{% if panoscope_oauth2_proxy_listener_mtls | bool %}
+
+  # Fetches the door's X.509-SVID from the SPIRE agent's Workload API and keeps
+  # it current in the directory the door reads. The SPIRE entry
+  # oauth2-proxy-panoscope selects this service by its compose label. Runs as
+  # 65532, the door's uid, so the 0600 key it writes is readable by the door.
+  # With the listener off it is not in this file, and the role removes it.
+  oauth2-proxy-panoscope-spiffe-helper:
+    image: "{{ panoscope_oauth2_proxy_spiffe_helper_image }}"
+    cap_drop:
+      - NET_RAW
+    container_name: oauth2-proxy-panoscope-spiffe-helper
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    restart: unless-stopped
+    user: "65532:65532"
+    command: ["-config", "/etc/spiffe-helper/helper.conf"]
+    volumes:
+      - "{{ panoscope_oauth2_proxy_spire_socket_dir }}:/run/spire/sockets:ro"
+      - "{{ panoscope_compose_dir }}/spiffe-helper.conf:/etc/spiffe-helper/helper.conf:ro"
+      - "{{ panoscope_oauth2_proxy_svid_dir }}:/svid"
+    # spiffe-helper 0.10.1 is distroless: nothing in it can run a probe. A stale
+    # certificate shows at Traefik, whose handshake to 4443 fails.
+    healthcheck:
+      test: ["NONE"]
+    network_mode: none
+    labels:
+      - "traefik.enable=false"
+{% endif %}
 {% endif %}
 
 networks:

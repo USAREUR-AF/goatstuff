@@ -309,6 +309,28 @@
       mode would be forgeable instead of fail-closed. Enable the sidecar
       (which owns those headers) in the same change.
 
+# Mutual TLS from the front door (defaults: panoscope_oauth2_proxy_listener_mtls).
+# The route to 4443 works only when the door runs the build that serves it and
+# Traefik has its own SVID to present (traefik_backend_mtls, goatcore
+# traefik-acme); either missing, the console goes dark behind a green play.
+- name: panoscope | the mutual-TLS listener needs the door, its clients, its build and Traefik's SVID
+  ansible.builtin.assert:
+    that:
+      - panoscope_oauth2_proxy_enabled | bool
+      - panoscope_oauth2_proxy_listener_client_spiffe_ids | length > 0
+      - panoscope_oauth2_proxy_listener_client_spiffe_ids | reject('regex', '^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$') | list | length == 0
+      - panoscope_oauth2_proxy_mtls_image is regex('@sha256:[0-9a-f]{64}$')
+      - panoscope_oauth2_proxy_mtls_image != panoscope_oauth2_proxy_image
+      - traefik_backend_mtls | default(false) | bool
+    fail_msg: >-
+      panoscope_oauth2_proxy_listener_mtls is on, so: panoscope_oauth2_proxy_enabled
+      must be true (the listener is the door's); panoscope_oauth2_proxy_listener_client_spiffe_ids
+      lists the admitted clients' paths under the trust domain (e.g. traefik);
+      panoscope_oauth2_proxy_mtls_image is the goat-oauth2-proxy-fips build by
+      digest; and traefik_backend_mtls is true, so Traefik has an SVID to present.
+    quiet: true
+  when: panoscope_oauth2_proxy_listener_mtls | bool
+
 - name: panoscope | require sidecar secrets when oauth2-proxy is enabled (ADR 1073)
   ansible.builtin.assert:
     that:
@@ -335,6 +357,43 @@
   when: panoscope_oauth2_proxy_enabled | bool
   notify: panoscope | recreate container
 
+# The door's SVID directory: written by the spiffe-helper sidecar, read by the
+# door, both uid 65532.
+- name: panoscope | the door's SVID directory
+  ansible.builtin.file:
+    path: "{{ panoscope_oauth2_proxy_svid_dir }}"
+    state: directory
+    owner: "65532"
+    group: "65532"
+    mode: "0700"
+  become: true
+  when: panoscope_oauth2_proxy_listener_mtls | bool
+
+- name: panoscope | the door's spiffe-helper config
+  ansible.builtin.template:
+    src: spiffe-helper.conf.j2
+    dest: "{{ panoscope_compose_dir }}/spiffe-helper.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  when: panoscope_oauth2_proxy_listener_mtls | bool
+
+# The door's identity, spiffe://<trust domain>/oauth2-proxy-panoscope: the
+# server ID Traefik's serversTransport spiffe-oauth2-proxy-panoscope accepts on
+# 4443. The task file is goatcore's, beside this role in the assembled tree.
+- name: panoscope | SPIRE entry for the door's sidecar
+  ansible.builtin.include_tasks: "{{ role_path }}/../spire/tasks/entry.yml"
+  vars:
+    spire_entry_spiffe_id: oauth2-proxy-panoscope
+    spire_entry_selector: "docker:label:com.docker.compose.service:oauth2-proxy-panoscope-spiffe-helper"
+    spire_entry_dns_name: oauth2-proxy-panoscope
+    spire_entry_state: present
+  when: panoscope_oauth2_proxy_listener_mtls | bool
+
+# With the mutual-TLS listener off, the route renders before the stack comes
+# up: it goes to the door's 4180 (or the app), which serves in both states.
+# With it on, the route renders only once the door serves 4443 (below).
 - name: panoscope | render Traefik dynamic config (file provider)
   ansible.builtin.template:
     src: traefik-panoscope.yml.j2
@@ -342,6 +401,7 @@
     mode: "0644"
   become: true
   # Traefik picks up file-provider changes automatically — no SIGHUP needed.
+  when: not (panoscope_oauth2_proxy_listener_mtls | bool)
 
 # The route filename changed (nova-panoscope.yml -> panoscope.yml). The file
 # provider reads the whole directory, so an orphaned old file is not inert:
@@ -404,12 +464,79 @@
       platform: "{{ panoscope_image_platform }}"
   become: true
 
+# The door refuses to start without its certificate files, so the helper comes
+# up first and the door only once the certificate is on disk.
+- name: panoscope | bring the door's spiffe-helper up first
+  community.docker.docker_compose_v2:
+    project_src: "{{ panoscope_compose_dir }}"
+    services:
+      - oauth2-proxy-panoscope-spiffe-helper
+    state: present
+    pull: missing
+  become: true
+  when: panoscope_oauth2_proxy_listener_mtls | bool
+
+- name: panoscope | the door's certificate is on disk
+  ansible.builtin.wait_for:
+    path: "{{ panoscope_oauth2_proxy_svid_dir }}/svid.pem"
+    timeout: 120
+    msg: >-
+      oauth2-proxy-panoscope-spiffe-helper wrote no certificate in 120 s. Check
+      the SPIRE entry oauth2-proxy-panoscope under this host's agent and
+      `docker logs oauth2-proxy-panoscope-spiffe-helper`.
+  become: true
+  when: panoscope_oauth2_proxy_listener_mtls | bool
+
+# Switched off again: the sidecar is no longer in the compose file, and the
+# bring-up below (no remove_orphans) leaves a container it no longer names
+# running.
+- name: panoscope | remove the door's spiffe-helper with the listener off
+  ansible.builtin.command:
+    argv: [docker, rm, -f, oauth2-proxy-panoscope-spiffe-helper]
+  register: panoscope_helper_rm
+  # docker rm -f exits 0 for a container that is not there and says so on stderr.
+  changed_when: panoscope_helper_rm.rc == 0 and 'No such container' not in panoscope_helper_rm.stderr
+  failed_when: panoscope_helper_rm.rc != 0 and 'No such container' not in panoscope_helper_rm.stderr
+  become: true
+  when: not (panoscope_oauth2_proxy_listener_mtls | bool)
+
 - name: panoscope | bring up via docker compose
   community.docker.docker_compose_v2:
     project_src: "{{ panoscope_compose_dir }}"
     state: present
     pull: missing
   become: true
+
+- name: panoscope | the door's address on the Traefik network
+  ansible.builtin.command:
+    argv:
+      - docker
+      - inspect
+      - -f
+      - "{% raw %}{{json .NetworkSettings.Networks}}{% endraw %}"
+      - oauth2-proxy-panoscope
+  register: panoscope_door_networks
+  changed_when: false
+  become: true
+  when: panoscope_oauth2_proxy_listener_mtls | bool
+
+- name: panoscope | the door serves 4443
+  ansible.builtin.wait_for:
+    host: "{{ (panoscope_door_networks.stdout | from_json)[panoscope_traefik_network].IPAddress }}"
+    port: 4443
+    timeout: 120
+    msg: >-
+      oauth2-proxy-panoscope does not listen on 4443 after 120 s; the route
+      stays on 4180. See `docker logs oauth2-proxy-panoscope`.
+  when: panoscope_oauth2_proxy_listener_mtls | bool
+
+- name: panoscope | render Traefik dynamic config (route to the door's 4443)
+  ansible.builtin.template:
+    src: traefik-panoscope.yml.j2
+    dest: "{{ panoscope_traefik_dynamic_dir }}/{{ panoscope_traefik_dynamic_filename }}"
+    mode: "0644"
+  become: true
+  when: panoscope_oauth2_proxy_listener_mtls | bool
 
 # End-to-end /healthz check belongs in the operator runbook — the
 # panoscope image is glibc-dynamic distroless so it has no shell /
