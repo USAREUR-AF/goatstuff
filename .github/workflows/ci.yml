@@ -5,6 +5,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
   workflow_dispatch:
 
 permissions:
@@ -15,7 +16,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Which jobs a pull request needs (ops/ci/ci-changes.py): a job none of whose inputs
+  # changed is skipped. A push to main, a manual run, a merge-queue run, or a change to
+  # this file or ops/ci/ runs every job. ci-result below is the one check to require.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.classify.outputs.rust }}
+      rust_workspaces: ${{ steps.classify.outputs.rust_workspaces }}
+      zenoh_tls_link: ${{ steps.classify.outputs.zenoh_tls_link }}
+      go: ${{ steps.classify.outputs.go }}
+      python: ${{ steps.classify.outputs.python }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: the jobs this change needs
+        id: classify
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            python3 ops/ci/ci-changes.py --event "$EVENT" --base "$BASE" --head "$HEAD" >> "$GITHUB_OUTPUT"
+          else
+            python3 ops/ci/ci-changes.py --event "$EVENT" >> "$GITHUB_OUTPUT"
+          fi
+          cat "$GITHUB_OUTPUT"
+
   rust:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -42,6 +76,8 @@ jobs:
   # peering-health, surface-visit-audit) are not repeated here. A workspace
   # with no tests still gets its test targets compiled.
   rust-workspaces:
+    needs: changes
+    if: needs.changes.outputs.rust_workspaces == 'true'
     name: rust (${{ matrix.dir }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -77,6 +113,8 @@ jobs:
         run: cargo test --locked
 
   zenoh-tls-link:
+    needs: changes
+    if: needs.changes.outputs.zenoh_tls_link == 'true'
     # Finding F-614: the published zenoh-link-tls shares one TLS stream
     # between its read and write tasks; rustls >= 0.23.46 breaks links with
     # that. The guards keep the published crate out of such workspaces and
@@ -103,6 +141,8 @@ jobs:
         run: cargo test --locked --release --test tls_link_concurrent_io
 
   go:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -122,6 +162,8 @@ jobs:
           exit $rc
 
   python-and-ansible:
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -171,3 +213,22 @@ jobs:
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q ripgrep
           bash ops/ci/check-no-identity-spillage.sh
+
+  # The one check a ruleset requires: it runs on every event, passes when every job
+  # above passed or was not needed (skipped), and fails on a failed or cancelled job,
+  # or when the classification itself did not succeed.
+  ci-result:
+    if: always()
+    needs: [changes, rust, rust-workspaces, zenoh-tls-link, go, python-and-ansible, no-identifiers]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: every job passed or was not needed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key) \(.value.result)"' | tee results.txt
+          [ "$(awk '$1 == "changes" {print $2}' results.txt)" = success ] || { echo "::error::the changes job did not succeed"; exit 1; }
+          if awk '$2 == "failure" || $2 == "cancelled"' results.txt | grep -q .; then
+            echo "::error::a job failed or was cancelled"; exit 1
+          fi
