@@ -55,6 +55,28 @@
       With either off, herd opens bearer-gear sessions on Ory group membership
       alone — which is the second door the one-door rule forbids (ADR 1131).
 
+# Mutual TLS from the front door (defaults: herd_oauth2_proxy_listener_mtls).
+# The route to 4443 works only when the door runs the build that serves it and
+# Traefik has its own SVID to present (traefik_backend_mtls, goatcore
+# traefik-acme); either missing, the console goes dark behind a green play.
+- name: herd | the mutual-TLS listener needs the door, its clients, its build and Traefik's SVID
+  ansible.builtin.assert:
+    that:
+      - herd_oauth2_proxy_enabled | bool
+      - herd_oauth2_proxy_listener_client_spiffe_ids | length > 0
+      - herd_oauth2_proxy_listener_client_spiffe_ids | reject('regex', '^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$') | list | length == 0
+      - herd_oauth2_proxy_mtls_image is regex('@sha256:[0-9a-f]{64}$')
+      - herd_oauth2_proxy_mtls_image != herd_oauth2_proxy_image
+      - traefik_backend_mtls | default(false) | bool
+    fail_msg: >-
+      herd_oauth2_proxy_listener_mtls is on, so: herd_oauth2_proxy_enabled must
+      be true (the listener is the door's); herd_oauth2_proxy_listener_client_spiffe_ids
+      lists the admitted clients' paths under the trust domain (e.g. traefik);
+      herd_oauth2_proxy_mtls_image is the goat-oauth2-proxy-fips build by digest;
+      and traefik_backend_mtls is true, so Traefik has an SVID to present.
+    quiet: true
+  when: herd_oauth2_proxy_listener_mtls | bool
+
 - name: herd | create deploy dir
   ansible.builtin.file:
     path: "{{ herd_dir }}"
@@ -106,6 +128,38 @@
   when: herd_oauth2_proxy_enabled | bool
   notify: Restart herd fence
 
+# The door's SVID directory: written by the spiffe-helper sidecar, read by the
+# door, both uid 65532.
+- name: herd | the door's SVID directory
+  ansible.builtin.file:
+    path: "{{ herd_oauth2_proxy_svid_dir }}"
+    state: directory
+    owner: "65532"
+    group: "65532"
+    mode: "0700"
+  when: herd_oauth2_proxy_listener_mtls | bool
+
+- name: herd | the door's spiffe-helper config
+  ansible.builtin.template:
+    src: spiffe-helper.conf.j2
+    dest: "{{ herd_dir }}/spiffe-helper.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  when: herd_oauth2_proxy_listener_mtls | bool
+
+# The door's identity, spiffe://<trust domain>/oauth2-proxy-herd: the server ID
+# Traefik's serversTransport spiffe-oauth2-proxy-herd accepts on 4443. The
+# task file is goatcore's, beside this role in the assembled tree.
+- name: herd | SPIRE entry for the door's sidecar
+  ansible.builtin.include_tasks: "{{ role_path }}/../spire/tasks/entry.yml"
+  vars:
+    spire_entry_spiffe_id: oauth2-proxy-herd
+    spire_entry_selector: "docker:label:com.docker.compose.service:oauth2-proxy-herd-spiffe-helper"
+    spire_entry_dns_name: oauth2-proxy-herd
+    spire_entry_state: present
+  when: herd_oauth2_proxy_listener_mtls | bool
+
 - name: herd | render compose
   ansible.builtin.template:
     src: docker-compose.yml.j2
@@ -147,6 +201,9 @@
       {{ herd_traefik_defined_middlewares.stdout_lines | join(', ') }}
     success_msg: "middleware {{ herd_traefik_mesh_only_middleware }} is defined"
 
+# With the mutual-TLS listener off, the route renders before the stack comes up:
+# it goes to the door's 4180, which serves in both states. With it on, the route
+# renders only once the door serves 4443 (below).
 - name: herd | render traefik dynamic config
   ansible.builtin.template:
     src: traefik-herd.yml.j2
@@ -154,17 +211,78 @@
     owner: root
     group: root
     mode: "0644"
+  when: not (herd_oauth2_proxy_listener_mtls | bool)
 
 - name: herd | pull images
   ansible.builtin.command:
     cmd: "docker compose -f {{ herd_dir }}/docker-compose.yml pull"
   changed_when: false
 
+# The door refuses to start without its certificate files, so the helper comes
+# up first and the door only once the certificate is on disk.
+- name: herd | bring the door's spiffe-helper up first
+  ansible.builtin.command:
+    cmd: "docker compose -f {{ herd_dir }}/docker-compose.yml up -d oauth2-proxy-herd-spiffe-helper"
+  register: herd_helper_up
+  changed_when: "'Started' in herd_helper_up.stderr or 'Created' in herd_helper_up.stderr"
+  when: herd_oauth2_proxy_listener_mtls | bool
+
+- name: herd | the door's certificate is on disk
+  ansible.builtin.wait_for:
+    path: "{{ herd_oauth2_proxy_svid_dir }}/svid.pem"
+    timeout: 120
+    msg: >-
+      oauth2-proxy-herd-spiffe-helper wrote no certificate in 120 s. Check the
+      SPIRE entry oauth2-proxy-herd under this host's agent and
+      `docker logs oauth2-proxy-herd-spiffe-helper`.
+  when: herd_oauth2_proxy_listener_mtls | bool
+
+# Switched off again: the sidecar is no longer in the compose file, and
+# `up -d` leaves a container it no longer names running.
+- name: herd | remove the door's spiffe-helper with the listener off
+  ansible.builtin.command:
+    argv: [docker, rm, -f, oauth2-proxy-herd-spiffe-helper]
+  register: herd_helper_rm
+  changed_when: herd_helper_rm.rc == 0
+  failed_when: herd_helper_rm.rc != 0 and 'No such container' not in herd_helper_rm.stderr
+  when: not (herd_oauth2_proxy_listener_mtls | bool)
+
 - name: herd | bring the stack up
   ansible.builtin.command:
     cmd: "docker compose -f {{ herd_dir }}/docker-compose.yml up -d"
   register: herd_up
   changed_when: "'Started' in herd_up.stderr or 'Created' in herd_up.stderr"
+
+- name: herd | the door's address on the Traefik network
+  ansible.builtin.command:
+    argv:
+      - docker
+      - inspect
+      - -f
+      - "{% raw %}{{json .NetworkSettings.Networks}}{% endraw %}"
+      - oauth2-proxy-herd
+  register: herd_door_networks
+  changed_when: false
+  when: herd_oauth2_proxy_listener_mtls | bool
+
+- name: herd | the door serves 4443
+  ansible.builtin.wait_for:
+    host: "{{ (herd_door_networks.stdout | from_json)[herd_traefik_network].IPAddress }}"
+    port: 4443
+    timeout: 120
+    msg: >-
+      oauth2-proxy-herd does not listen on 4443 after 120 s; the route stays on
+      4180. See `docker logs oauth2-proxy-herd`.
+  when: herd_oauth2_proxy_listener_mtls | bool
+
+- name: herd | render traefik dynamic config (route to the door's 4443)
+  ansible.builtin.template:
+    src: traefik-herd.yml.j2
+    dest: "{{ herd_traefik_dynamic_dir }}/{{ herd_traefik_dynamic_filename }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: herd_oauth2_proxy_listener_mtls | bool
 
 # F-330: a bind-mounted single FILE is pinned to the inode the container was
 # created with, so re-rendering it on the host does NOT change what the process
