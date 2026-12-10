@@ -244,7 +244,8 @@
   ansible.builtin.command:
     argv: [docker, rm, -f, oauth2-proxy-herd-spiffe-helper]
   register: herd_helper_rm
-  changed_when: herd_helper_rm.rc == 0
+  # docker rm -f exits 0 for a container that is not there and says so on stderr.
+  changed_when: herd_helper_rm.rc == 0 and 'No such container' not in herd_helper_rm.stderr
   failed_when: herd_helper_rm.rc != 0 and 'No such container' not in herd_helper_rm.stderr
   when: not (herd_oauth2_proxy_listener_mtls | bool)
 
