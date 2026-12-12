@@ -239,17 +239,6 @@
 # NOT a bare `docker compose up -d`, and NOT from /opt/mgmt-host: that
 # combination recreates traefik without its ACME overlay and takes a goatnet off
 # management.
-# See netvis_traefik_dynamic_filename_legacy in defaults: a renamed file can leave
-# two files declaring the same router. Guarded on the names differing.
-- name: netvis | remove pre-rename Traefik route file
-  ansible.builtin.file:
-    path: "{{ netvis_traefik_dynamic_dir }}/{{ netvis_traefik_dynamic_filename_legacy }}"
-    state: absent
-  become: true
-  when:
-    - netvis_traefik_dynamic_filename_legacy | default('') | length > 0
-    - netvis_traefik_dynamic_filename_legacy != netvis_traefik_dynamic_filename
-
 # The door refuses to start without its certificate files, so the helper comes
 # up first and the door only once the certificate is on disk.
 - name: netvis | bring the door's spiffe-helper up first
@@ -310,6 +299,19 @@
     group: root
     mode: "0644"
   when: netvis_oauth2_proxy_listener_mtls | bool
+
+# Runs after both route renders, so the old file stays until a new route is
+# written (with the listener on, that is only once the door serves 4443).
+# See netvis_traefik_dynamic_filename_legacy in defaults: a renamed file can leave
+# two files declaring the same router. Guarded on the names differing.
+- name: netvis | remove pre-rename Traefik route file
+  ansible.builtin.file:
+    path: "{{ netvis_traefik_dynamic_dir }}/{{ netvis_traefik_dynamic_filename_legacy }}"
+    state: absent
+  become: true
+  when:
+    - netvis_traefik_dynamic_filename_legacy | default('') | length > 0
+    - netvis_traefik_dynamic_filename_legacy != netvis_traefik_dynamic_filename
 
 # netvis publishes NO host port — traefik reaches it through the compose
 # network via its oauth2-proxy. So this probe must run INSIDE that network.
