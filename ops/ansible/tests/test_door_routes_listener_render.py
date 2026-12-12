@@ -28,7 +28,8 @@ def ansible_bool(v):
 
 
 def render(template, values):
-    env = jinja2.Environment(loader=jinja2.FileSystemLoader(str(ANSIBLE)), undefined=jinja2.StrictUndefined,
+    env = jinja2.Environment(autoescape=jinja2.select_autoescape(default_for_string=False),
+                             loader=jinja2.FileSystemLoader(str(ANSIBLE)), undefined=jinja2.StrictUndefined,
                              keep_trailing_newline=True)
     env.filters["bool"] = ansible_bool
     env.filters["mandatory"] = lambda v: v
