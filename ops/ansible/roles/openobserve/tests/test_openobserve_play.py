@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """obs-openobserve-deploy.yml runs MinIO, then OpenObserve, then the log receiver
-with OpenObserve's account and port.
+with OpenObserve's account, LAN address and port.
 
 Runs the play on localhost with the minio, openobserve, obs-log-receiver and
 rollback-ledger roles replaced by stand-ins that record that they ran and with
@@ -40,7 +40,8 @@ def _run(tmp_path, env_extra=None, **vars_):
     _stand_in(roles, "obs-log-receiver",
               "{'url': obs_log_receiver_openobserve_url, 'user': obs_log_receiver_openobserve_user,"
               " 'password': obs_log_receiver_openobserve_password}", marker)
-    base = {"target": "localhost", "ansible_become": False, "ansible_connection": "local"}
+    base = {"target": "localhost", "ansible_become": False, "ansible_connection": "local",
+            "openobserve_listen_addr": "192.0.2.20"}
     base.update(vars_)
     extra = tmp_path / "vars.json"
     extra.write_text(json.dumps(base))
@@ -66,7 +67,7 @@ def test_receiver_on_runs_last_and_posts_with_openobserves_account(tmp_path):
     r, ran = _run(tmp_path, obs_log_receiver_enabled=True)
     assert r.returncode == 0, r.stdout
     assert [x["role"] for x in ran] == ["minio", "openobserve", "obs-log-receiver"]
-    assert ran[2]["vars"] == {"url": "http://host.docker.internal:5080",
+    assert ran[2]["vars"] == {"url": "http://192.0.2.20:5080",
                               "user": "ops@example.org", "password": "probe-password"}
 
 
@@ -76,7 +77,7 @@ def test_a_site_that_names_openobserves_account_elsewhere_gives_the_receiver_the
     r, ran = _run(tmp_path, obs_log_receiver_enabled=True, openobserve_root_email="logs@example.org",
                   openobserve_root_password="other-password", openobserve_http_port=5090)
     assert r.returncode == 0, r.stdout
-    assert ran[-1]["vars"] == {"url": "http://host.docker.internal:5090",
+    assert ran[-1]["vars"] == {"url": "http://192.0.2.20:5090",
                                "user": "logs@example.org", "password": "other-password"}
 
 

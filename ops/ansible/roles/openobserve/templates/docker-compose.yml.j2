@@ -72,9 +72,13 @@ services:
 {% if minio_tls_enabled | default(false) | bool %}
       - {{ minio_client_ca_path | default('/etc/goat/storage-ca/ca.crt') }}.combined:/storage-ca/ca.crt:ro
 {% endif %}
+    # The site LAN address and loopback only, never every interface
+    # (openobserve_listen_addr, checked in tasks/main.yml).
     ports:
-      - "{{ openobserve_http_port }}:{{ openobserve_http_port }}"
-      - "{{ openobserve_grpc_port }}:{{ openobserve_grpc_port }}"
+      - "{{ openobserve_listen_addr }}:{{ openobserve_http_port }}:{{ openobserve_http_port }}"
+      - "{{ openobserve_listen_addr }}:{{ openobserve_grpc_port }}:{{ openobserve_grpc_port }}"
+      - "127.0.0.1:{{ openobserve_http_port }}:{{ openobserve_http_port }}"
+      - "127.0.0.1:{{ openobserve_grpc_port }}:{{ openobserve_grpc_port }}"
     # No docker-level healthcheck (F-097-class — distroless image lacks
     # wget/curl/sh, so the wget-based healthcheck always reports
     # "unhealthy" even when the binary is responding correctly to

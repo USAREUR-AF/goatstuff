@@ -11,6 +11,18 @@
 
 # 1. Pre-flight
 
+- name: Pre-flight — the site LAN address the ports are published on
+  ansible.builtin.assert:
+    that:
+      - (openobserve_listen_addr | string) is match('^[0-9]{1,3}([.][0-9]{1,3}){3}$')
+      - (openobserve_listen_addr | string) not in ['0.0.0.0', '127.0.0.1']
+    fail_msg: >-
+      openobserve on {{ inventory_hostname }} needs openobserve_listen_addr, this
+      host's site LAN IPv4 address (now '{{ openobserve_listen_addr }}'). Ports
+      {{ openobserve_http_port }} and {{ openobserve_grpc_port }} are published on it and on
+      loopback only. Nothing was changed.
+    quiet: true
+
 - name: Prepare public storage trust directory
   ansible.builtin.file:
     path: "{{ minio_client_ca_path | default('/etc/goat/storage-ca/ca.crt') | dirname }}"
