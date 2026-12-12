@@ -1,0 +1,29 @@
+# netvis door: mutual TLS from Traefik
+
+| Field | Value |
+|---|---|
+| Status | built, off by default (`netvis_oauth2_proxy_listener_mtls: false`). Measured: the render tests in `ops/ansible/tests/test_netvis_door_listener_render.py`. |
+| Hop | row 7 of goatcore's `docs/design/validated-encryption-every-hop.md` (ADR 1302 decision 2) |
+| Code | `ops/ansible/roles/netvis/`, run by `ops/ansible/netvis-deploy.yml` |
+
+## What the switch changes
+
+| Piece | Off | On |
+|---|---|---|
+| `oauth2-proxy-netvis` image | `netvis_oauth2_proxy_image` (upstream) | `netvis_oauth2_proxy_mtls_image` (goat-oauth2-proxy-fips, by digest) |
+| Door listeners | 4180 | 4180 and 4443: TLS 1.3, its SVID `spiffe://<trust domain>/oauth2-proxy-netvis`, admits only the identities in `netvis_oauth2_proxy_listener_client_spiffe_ids` (default `traefik`) |
+| Door's certificate | none | sidecar `oauth2-proxy-netvis-spiffe-helper` writes it to `netvis_oauth2_proxy_svid_dir`; SPIRE entry `oauth2-proxy-netvis` (goatcore `roles/spire/tasks/entry.yml`) |
+| Traefik route | `http://oauth2-proxy-netvis:4180` | `https://oauth2-proxy-netvis:4443` through serversTransport `spiffe-oauth2-proxy-netvis`, which accepts only `spiffe://<trust domain>/oauth2-proxy-netvis` |
+
+## Prerequisites
+
+The role refuses the switch unless `netvis_oauth2_proxy_enabled` is true (the listener is the door's), `traefik_backend_mtls` is true (Traefik's own SVID, goatcore `traefik-acme`), the client identities are a non-empty list of SPIFFE paths, and `netvis_oauth2_proxy_mtls_image` is pinned by digest.
+
+## Order
+
+| Direction | Steps |
+|---|---|
+| On | SPIRE entry; the sidecar starts and the play waits for its certificate on disk; the door starts with both listeners; the play waits for 4443 on the door's Traefik-network address; then the route file moves to 4443. A failure at any step leaves the route on 4180, which stays up. |
+| Off | one re-run of `netvis-deploy.yml` with the switch false: the route returns to 4180 before the door changes, then the door returns to the upstream image without the sidecar. The SPIRE entry stays; it names no running workload. |
+
+The certificate is short-lived: the sidecar renews it from the SPIRE agent's socket (`netvis_oauth2_proxy_spire_socket_dir`) for as long as the door runs.
