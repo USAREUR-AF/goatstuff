@@ -404,20 +404,6 @@
   # Traefik picks up file-provider changes automatically — no SIGHUP needed.
   when: not (panoscope_oauth2_proxy_listener_mtls | bool)
 
-# The route filename changed (nova-panoscope.yml -> panoscope.yml). The file
-# provider reads the whole directory, so an orphaned old file is not inert:
-# it declares a second router on the same Host() rule and Traefik resolves
-# the collision by priority, silently. Guarded on
-# the two names differing so this becomes a no-op once the rename is old.
-- name: panoscope | remove pre-rename Traefik route file
-  ansible.builtin.file:
-    path: "{{ panoscope_traefik_dynamic_dir }}/{{ panoscope_traefik_dynamic_filename_legacy }}"
-    state: absent
-  become: true
-  when:
-    - panoscope_traefik_dynamic_filename_legacy | default('') | length > 0
-    - panoscope_traefik_dynamic_filename_legacy != panoscope_traefik_dynamic_filename
-
 # Hydra creates OAuth2 clients via POST /admin/clients; PUT is only valid on
 # /admin/clients/{id} (replace an existing client) and 404s on the collection —
 # so `method: PUT` here would silently never create the panoscope client
@@ -538,6 +524,22 @@
     mode: "0644"
   become: true
   when: panoscope_oauth2_proxy_listener_mtls | bool
+
+# Runs after both route renders, so the old file stays until a new route is
+# written (with the listener on, that is only once the door serves 4443).
+# The route filename changed (nova-panoscope.yml -> panoscope.yml). The file
+# provider reads the whole directory, so an orphaned old file is not inert:
+# it declares a second router on the same Host() rule and Traefik resolves
+# the collision by priority, silently. Guarded on
+# the two names differing so this becomes a no-op once the rename is old.
+- name: panoscope | remove pre-rename Traefik route file
+  ansible.builtin.file:
+    path: "{{ panoscope_traefik_dynamic_dir }}/{{ panoscope_traefik_dynamic_filename_legacy }}"
+    state: absent
+  become: true
+  when:
+    - panoscope_traefik_dynamic_filename_legacy | default('') | length > 0
+    - panoscope_traefik_dynamic_filename_legacy != panoscope_traefik_dynamic_filename
 
 # End-to-end /healthz check belongs in the operator runbook — the
 # panoscope image is glibc-dynamic distroless so it has no shell /
