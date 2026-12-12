@@ -70,9 +70,11 @@
     # the running door already serves 4443 (authenticated-doors.yml with the same
     # switch, run first). Off again: this playbook first, back to 4180, which
     # stayed up; then authenticated-doors.yml.
+    # Prints only the one entry the assert below reads; the rest of the door's
+    # environment (client and cookie secrets) stays out of the registered output.
     - name: Read which doors serve the mutual-TLS listener
       ansible.builtin.command:
-        argv: [docker, inspect, -f, "{% raw %}{{range .Config.Env}}{{println .}}{{end}}{% endraw %}", "oauth2-proxy-{{ item.door }}"]
+        argv: [docker, inspect, -f, "{% raw %}{{range .Config.Env}}{{if eq (index (split . \"=\") 0) \"OAUTH2_PROXY_HTTPS_ADDRESS\"}}{{println .}}{{end}}{{end}}{% endraw %}", "oauth2-proxy-{{ item.door }}"]
       register: authenticated_doors_listener_env
       changed_when: false
       when: item.enabled | bool and item.listener | bool
