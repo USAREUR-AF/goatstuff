@@ -11,7 +11,9 @@
 #   2. openobserve      OpenObserve on this host, storing into telemetry-otlp; its
 #                       defaults stay visible to the rest of the play (public)
 #   3. obs-log-receiver only with obs_log_receiver_enabled: Vector on the site LAN,
-#                       writing to this host's OpenObserve with this play's
+#                       writing to this host's OpenObserve at its site LAN
+#                       address (openobserve_listen_addr; OpenObserve publishes
+#                       nothing on Docker's bridge) with this play's
 #                       OpenObserve account and port, so the receiver posts as the
 #                       account OpenObserve was started with (goatcore
 #                       roles/obs-log-receiver)
@@ -42,7 +44,7 @@
       ansible.builtin.include_role:
         name: obs-log-receiver
       vars:
-        obs_log_receiver_openobserve_url: "http://host.docker.internal:{{ openobserve_http_port }}"
+        obs_log_receiver_openobserve_url: "http://{{ openobserve_listen_addr }}:{{ openobserve_http_port }}"
         obs_log_receiver_openobserve_user: "{{ openobserve_root_email }}"
         obs_log_receiver_openobserve_password: "{{ openobserve_root_password }}"
       when: obs_log_receiver_enabled | default(false) | bool

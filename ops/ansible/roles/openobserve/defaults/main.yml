@@ -34,11 +34,16 @@ openobserve_gid: 10000
 openobserve_image: "openobserve/openobserve:v0.80.2"
 
 # -- Listen ports ------------------------------------------------------------
-# OpenObserve listens on 5080 (HTTP API + UI) and 5081 (gRPC OTLP) by
-# default. Both bind on host so the OTel Collector (separate compose
-# project) can reach via host.docker.internal:5080.
+# OpenObserve listens on 5080 (HTTP API + UI) and 5081 (gRPC OTLP). Both are
+# published on this host's site LAN address and on loopback, never on every
+# interface: the ingest API takes the root account, and a port Docker
+# publishes skips the host firewall. Clients in other compose projects on this
+# host (the obs log receiver) dial the LAN address.
 openobserve_http_port: 5080
 openobserve_grpc_port: 5081
+# This host's site LAN IPv4 address. No default: the role stops, changing
+# nothing, until a site sets it per host.
+openobserve_listen_addr: ""
 
 # -- Root credentials --------------------------------------------------------
 # .envrc.local convention:
