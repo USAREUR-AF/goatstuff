@@ -360,3 +360,29 @@ panoscope_oauth2_proxy_oidc_host_entry: "oauth2.{{ site_id | mandatory }}.{{ sit
 # simply absent reads as "nobody decided", and a surface can then reach
 # production serving HTTP 200 to any caller.
 panoscope_oauth2_proxy_allowed_groups: ""
+
+# --- mutual TLS from the front door (ADR 1302 decision 2) ------------------
+# Off by default. On: the door serves a second listener, 0.0.0.0:4443, TLS 1.3
+# with its own SPIFFE certificate, spiffe://<trust domain>/oauth2-proxy-panoscope,
+# and admits only a client whose certificate chains to the SPIRE bundle and
+# carries one of the listed SPIFFE IDs; Traefik's route goes to 4443 through
+# the serversTransport spiffe-oauth2-proxy-panoscope, which accepts only the
+# door's ID. The plain 4180 stays up beside it, so switching off is one re-run.
+# Needs the door (panoscope_oauth2_proxy_enabled) and Traefik's own SVID
+# (traefik_backend_mtls, goatcore traefik-acme). The same listener goatcore's
+# oauth2-proxy-surface role gives the other doors.
+panoscope_oauth2_proxy_listener_mtls: false
+# Paths under the trust domain of the clients admitted on 4443.
+panoscope_oauth2_proxy_listener_client_spiffe_ids:
+  - traefik
+# The build that serves that listener: goat-oauth2-proxy-fips, by digest, the
+# one oauth2-proxy-surface pins (oauth2_proxy_surface_upstream_mtls_image). The
+# upstream image above has no client-certificate listener and no FIPS module.
+# Read only with the listener on.
+panoscope_oauth2_proxy_mtls_image: "ghcr.io/usareur-af/goat-oauth2-proxy-fips:sha-e8e44be@sha256:07e92b7195a02a1f72ac299aef3020d4a55ee2ffc12030e68629adb390b08370"
+# Written by the oauth2-proxy-panoscope-spiffe-helper sidecar, read by the door;
+# both run as 65532.
+panoscope_oauth2_proxy_svid_dir: "/opt/oauth2-proxy-svid/panoscope"
+panoscope_oauth2_proxy_spire_socket_dir: "/run/spire/sockets"
+panoscope_oauth2_proxy_spiffe_helper_image: "{{ spire_spiffe_helper_image | default('ghcr.io/spiffe/spiffe-helper:0.10.1@sha256:2402c34d83794aa24c127baa46e9732d653463f3bfcd39cda1313003ed60f8c9') }}"
+panoscope_oauth2_proxy_trust_domain: "{{ spire_trust_domain | default(site_id ~ '.' ~ site_dns_zone) }}"
