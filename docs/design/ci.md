@@ -47,3 +47,16 @@ The last 40 merged pull requests, each with its own `pull_request` run of `ci.ym
 
 Of the 503 minutes the classification leaves out, `rust-workspaces` is 356,
 `zenoh-tls-link` 61, `rust` 55, `go` 19 and `python-and-ansible` 11.
+
+## Action pins are reachable
+
+`workflow-lint.yml`'s `pin-reachability` job runs `ops/ci/check-action-pins-reachable.py`
+(the same check as goatcore's). It refuses an action pinned to a commit that is on no tag
+of that action and not in its default branch's history: a branch-only commit, which is
+orphaned when upstream rebuilds the branch, or a fork-only commit. Nothing is exempt. It
+settles each commit with `git ls-remote`, then a blobless fetch of the default branch and
+the tags, and calls the compare API only when git cannot reach the repository. Built.
+
+`dtolnay/rust-toolchain` versions itself by branch, so every use pins its `master` commit
+with the toolchain as an input: `toolchain: 1.95.0` where the 1.95.0 branch was pinned,
+`toolchain: stable` where the stable branch was.
