@@ -63,6 +63,7 @@
   ansible.builtin.assert:
     that:
       - herd_oauth2_proxy_enabled | bool
+      - herd_oauth2_proxy_listener_client_spiffe_ids is sequence and herd_oauth2_proxy_listener_client_spiffe_ids is not string and herd_oauth2_proxy_listener_client_spiffe_ids is not mapping
       - herd_oauth2_proxy_listener_client_spiffe_ids | length > 0
       - herd_oauth2_proxy_listener_client_spiffe_ids | reject('regex', '^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$') | list | length == 0
       - herd_oauth2_proxy_mtls_image is regex('@sha256:[0-9a-f]{64}$')
