@@ -35,7 +35,7 @@ ignored = ["rustls-webpki"]
 version = "0.1.82"
 
 [dependencies.flume]
-version = "0.11"
+version = "0.12"
 
 [dependencies.futures]
 version = "0.3.30"
@@ -51,7 +51,7 @@ optional = true
 default-features = false
 
 [dependencies.rustls-webpki]
-version = "=0.103.16"
+version = "=0.103.17"
 optional = true
 
 [dependencies.serde]

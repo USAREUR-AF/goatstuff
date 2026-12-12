@@ -46,8 +46,8 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 anyhow = "1"
 futures = "0.3"
-axum = { version = "0.7", default-features = false, features = ["http1", "tokio"] }
-prometheus = { version = "0.13", default-features = false }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+prometheus = { version = "0.14", default-features = false }
 
 [lints.rust]
 unsafe_code = "forbid"

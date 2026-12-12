@@ -50,9 +50,9 @@ tokio = { version = "1", features = ["full"] }
 futures = "0.3"
 
 # HTTP + WebSocket server.
-axum = { version = "0.7", features = ["ws", "macros"] }
+axum = { version = "0.8", features = ["ws", "macros"] }
 tower = "0.5"
-tower-http = { version = "0.6", features = ["cors", "trace"] }
+tower-http = { version = "0.7", features = ["cors", "trace"] }
 hyper = "1"
 
 # Frontend bundle embedding (filled in at 82Q.6).
@@ -69,13 +69,13 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 # portal's /api/topics/decoded so the operator sees the literal bytes
 # panoscope is buffering, not portal-vantaged samples. Design memo:
 # docs/design/panoscope.md §"Decoded stream view".
-prost-reflect = { version = "0.14", features = ["serde"] }
-prost = "0.13"
+prost-reflect = { version = "0.16", features = ["serde"] }
+prost = "0.14"
 
 # Config + serde.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-toml = "0.8"
+toml = "0.9"
 
 # Structured logging.
 tracing = "0.1"
@@ -83,7 +83,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 
 # Error handling.
 anyhow = "1"
-thiserror = "1"
+thiserror = "2"
 
 # MinIO replay on boot — re-hydrates the in-RAM peer registry from the
 # audit-subscriber's NDJSON history when the container restarts. The S3
@@ -95,11 +95,11 @@ thiserror = "1"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["full", "test-util"] }
-axum-test = "16"
+axum-test = "21"
 # Build a synthetic FileDescriptorSet in decoder tests to exercise
 # multi-message-.fds selection (the F-162 fix). prost (already a dep)
 # encodes it; prost-types provides the descriptor message types.
-prost-types = "0.13"
+prost-types = "0.14"
 
 [lints.rust]
 unsafe_code = "forbid"
