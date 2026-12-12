@@ -1,0 +1,48 @@
+---
+# SPDX-License-Identifier: Apache-2.0
+#
+# The obs hosts' log store: MinIO, then OpenObserve on it, then, where the site
+# turns it on, goatcore's log receiver that writes into that OpenObserve (ADR 0822,
+# ADR 1331). Run in a tree that layers goatstuff over goatcore: `minio` and
+# `obs-log-receiver` are goatcore roles, `openobserve` is this repository's.
+#
+#   1. minio            MinIO and its buckets, telemetry-otlp among them
+#                       (goatcore roles/minio)
+#   2. openobserve      OpenObserve on this host, storing into telemetry-otlp; its
+#                       defaults stay visible to the rest of the play (public)
+#   3. obs-log-receiver only with obs_log_receiver_enabled: Vector on the site LAN,
+#                       writing to this host's OpenObserve with this play's
+#                       OpenObserve account and port, so the receiver posts as the
+#                       account OpenObserve was started with (goatcore
+#                       roles/obs-log-receiver)
+#
+# Each role refuses on its own missing inputs: MinIO's root account, OpenObserve's
+# root account and storage keys, the receiver's LAN address and pinned images.
+#
+#   cd <assembled tree>/ops/ansible
+#   ../scripts/ansible-preflight.sh -i inventory/mgmt-hosts.ini -i inventory/mgmt-hosts-mesh.ini \
+#     obs-openobserve-deploy.yml -e target=<site>_obs_hosts
+
+- name: obs hosts' log store (MinIO, OpenObserve) and log receiver
+  hosts: "{{ target | mandatory }}"
+  become: true
+  gather_facts: true
+  tasks:
+    # include_role, not roles: goatcore's roles resolve only in the assembled tree.
+    - name: MinIO (goatcore)
+      ansible.builtin.include_role:
+        name: minio
+
+    - name: OpenObserve, on MinIO's telemetry-otlp bucket
+      ansible.builtin.include_role:
+        name: openobserve
+        public: true
+
+    - name: The log receiver, writing to this host's OpenObserve (goatcore, ADR 1331)
+      ansible.builtin.include_role:
+        name: obs-log-receiver
+      vars:
+        obs_log_receiver_openobserve_url: "http://host.docker.internal:{{ openobserve_http_port }}"
+        obs_log_receiver_openobserve_user: "{{ openobserve_root_email }}"
+        obs_log_receiver_openobserve_password: "{{ openobserve_root_password }}"
+      when: obs_log_receiver_enabled | default(false) | bool
