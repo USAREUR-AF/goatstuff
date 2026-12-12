@@ -5,6 +5,8 @@
 # Fence chain (ADR 1090):
 #   - Browser path: Traefik (mesh-only middleware, defense in depth) →
 #     oauth2-proxy-microscope:4180 (identity-admin group gate) → microscope:9750.
+#     With microscope_oauth2_proxy_listener_mtls on, Traefik reaches the door on
+#     :4443 over mutual TLS instead of :4180.
 #   - CLI path (ADR 1090 CLI-through-fence): a request carrying an operator
 #     bearer matches the higher-priority `-cli` router and reaches microscope:9750
 #     DIRECTLY, bypassing oauth2-proxy (a terminal can't run the browser OIDC
@@ -62,15 +64,33 @@ http:
     {{ microscope_traefik_router_name }}:
       loadBalancer:
         servers:
-{% if microscope_oauth2_proxy_enabled %}
+{% if microscope_oauth2_proxy_enabled and (microscope_oauth2_proxy_listener_mtls | default(false) | bool) %}
+          # The door's mutual-TLS listener (microscope_oauth2_proxy_listener_mtls).
+          - url: "https://oauth2-proxy-microscope:4443"
+{% elif microscope_oauth2_proxy_enabled %}
           - url: "http://oauth2-proxy-microscope:4180"
 {% else %}
           # Fence disabled (bring-up only — NEVER a steady state).
           - url: "http://microscope:9750"
+{% endif %}
+{% if microscope_oauth2_proxy_enabled and (microscope_oauth2_proxy_listener_mtls | default(false) | bool) %}
+        serversTransport: spiffe-oauth2-proxy-microscope
 {% endif %}
 {% if microscope_oauth2_proxy_enabled %}
     {{ microscope_traefik_router_name }}-direct:
       loadBalancer:
         servers:
           - url: "http://microscope:9750"
+{% endif %}
+{% if microscope_oauth2_proxy_enabled and (microscope_oauth2_proxy_listener_mtls | default(false) | bool) %}
+
+  # Traefik reaches the door over mutual TLS (ADR 1302 decision 2): it presents
+  # its own SVID, spiffe://<trust domain>/traefik, and accepts only the door's,
+  # spiffe://<trust domain>/oauth2-proxy-microscope. Defined here, beside the
+  # route that names it, so the two always render together.
+  serversTransports:
+    spiffe-oauth2-proxy-microscope:
+      spiffe:
+        ids:
+          - "spiffe://{{ microscope_oauth2_proxy_trust_domain }}/oauth2-proxy-microscope"
 {% endif %}
