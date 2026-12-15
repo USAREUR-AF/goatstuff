@@ -203,6 +203,8 @@ class Tasks(unittest.TestCase):
         for name in ("herd | render traefik dynamic config",
                      "herd | remove the door's spiffe-helper with the listener off"):
             self.assertEqual(self.task(name)["when"], "not (herd_oauth2_proxy_listener_mtls | bool)")
+        rm = self.task("herd | remove the door's spiffe-helper with the listener off")
+        self.assertIn("'No such container' not in", rm["changed_when"])
         self.assertEqual(http(False)["services"]["herd"]["loadBalancer"]["servers"],
                          [{"url": "http://oauth2-proxy-herd:4180"}])
 
