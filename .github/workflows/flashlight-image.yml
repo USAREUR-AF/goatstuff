@@ -22,6 +22,9 @@ on:
       - 'ops/flashlight/**'
       - 'crates/panoscope-core/**'
       - 'crates/flashlight-analytics/**'
+      # The WebAssembly stage builds flashlight-analytics from this workspace.
+      - 'crates/Cargo.toml'
+      - 'crates/Cargo.lock'
       - 'docs/design-system/colors_and_type.css'
       - 'docs/design-system/components.css'
       - '.github/workflows/flashlight-image.yml'
@@ -32,6 +35,9 @@ on:
       - 'ops/flashlight/**'
       - 'crates/panoscope-core/**'
       - 'crates/flashlight-analytics/**'
+      # The WebAssembly stage builds flashlight-analytics from this workspace.
+      - 'crates/Cargo.toml'
+      - 'crates/Cargo.lock'
       - 'docs/design-system/colors_and_type.css'
       - 'docs/design-system/components.css'
       - '.github/workflows/flashlight-image.yml'

@@ -21,6 +21,8 @@ on:
       # doctrine.rs compiles these in — a taxonomy edit changes the binary.
       - 'ops/ansible/netbird_acl_taxonomy.yml'
       - 'ops/ansible/netbird_acl_matrix.yml'
+      # api.rs compiles this in.
+      - 'ops/warrant/port-sets.yaml'
       - '.github/workflows/netvis-image.yml'
     tags: ['netvis/v*']
   pull_request:
@@ -34,6 +36,8 @@ on:
       # doctrine.rs compiles these in — a taxonomy edit changes the binary.
       - 'ops/ansible/netbird_acl_taxonomy.yml'
       - 'ops/ansible/netbird_acl_matrix.yml'
+      # api.rs compiles this in.
+      - 'ops/warrant/port-sets.yaml'
       - '.github/workflows/netvis-image.yml'
   workflow_dispatch:
 
