@@ -24,7 +24,7 @@
 
 # Base images are build arguments named for their role; the defaults are
 # the public images in ops/base-images/ (goatcore docs/design/base-images.md).
-ARG BASE_RUNTIME_CC=cgr.dev/chainguard/glibc-dynamic:latest@sha256:671a621016fb33812136dea6182b1db957996d3c8c618187aaf86abd9b14af53
+ARG BASE_RUNTIME_CC=cgr.dev/chainguard/glibc-dynamic:latest@sha256:a6de5304f0918018c49bb04bc21f39e6ca8495b5dca2db3a4afe2ae85b466763
 
 # Builder is debian rust with clang installed, not the rust-build role:
 # librocksdb-sys (the rocksdb-direct census source) runs bindgen at build
