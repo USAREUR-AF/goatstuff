@@ -53,7 +53,12 @@ def test_package_write_outside_the_shared_build_is_refused(tree, top, job):
     {"uses": "docker/build-push-action@0000", "with": {"push": True}},
     {"uses": "docker/build-push-action@0000", "with": {"push": "${{ github.event_name != 'pull_request' }}"}},
     {"uses": "docker/build-push-action@0000", "with": {"outputs": "type=image,push=${{ github.ref == 'x' }}"}},
+    {"uses": "docker/build-push-action@0000", "with": {"outputs": "type=registry"}},
     {"run": "docker push example.org/x:1"},
+    {"run": "echo 'build #1'; docker push example.org/x:1"},
+    {"run": "# a comment ends at its line \\\ndocker push example.org/x:1"},
+    {"run": "docker buildx build --output type=registry,name=example.org/x ."},
+    {"run": "docker buildx build -o 'type=registry' ."},
     {"run": "docker buildx build \\\n  --push ."},
     {"run": "docker \\\n  push example.org/x:1"},
     {"run": "docker buildx imagetools create -t a b"},
@@ -66,7 +71,9 @@ def test_a_push_with_another_credential_is_refused(tree, step):
 
 @pytest.mark.parametrize("step", [
     {"uses": "docker/build-push-action@0000", "with": {"push": False, "load": True}},
-    {"run": "docker buildx build --load .\n# docker push is not run here\ngit push origin x"},
+    {"uses": "docker/build-push-action@0000", "with": {"outputs": "type=local,dest=out"}},
+    {"run": "docker buildx build --cache-from type=registry,ref=example.org/x --output type=local,dest=out ."},
+    {"run": "docker buildx build --load .\n  # docker push is not run here\ngit push origin x"},
 ])
 def test_a_build_that_does_not_push_passes(tree, step):
     assert add(tree, {**PUSH_JOB, "steps": [step]}) == []
@@ -82,6 +89,7 @@ def test_a_local_action_that_pushes_is_refused(tree):
 @pytest.mark.parametrize("old, new", [
     ("uses: ./.github/actions/attest-image", "run: 'true'"),
     ("    needs: [merge]\n", "    needs: [build]\n"),
+    ("    needs: [merge]\n", "    needs: [merge, build]\n"),
     ("needs.merge.outputs.digest", "needs.build.outputs.digest"),
     ("if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') }}",
      "if: ${{ github.ref == 'refs/heads/main' }}"),

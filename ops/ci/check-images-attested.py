@@ -36,6 +36,7 @@ PUSH_COMMAND = re.compile(
     r"|\bimagetools\s+create\b"
     r"|(?<!\S)--push\b"
     r"|\bpush=true\b"
+    r"|(?<!\S)(-o|--output)[\s=]*[\"']?\S*\btype=registry\b"
 )
 
 
@@ -48,11 +49,14 @@ def steps_publish(steps):
         if uses.startswith("docker/build-push-action@"):
             given = step.get("with") or {}
             pushes = str(given.get("push", "false")).lower() != "false"
-            if pushes or re.search(r"\bpush=(?!false\b)", str(given.get("outputs", ""))):
+            # `type=registry` is buildx's name for `type=image,push=true`.
+            if pushes or re.search(r"\bpush=(?!false\b)|\btype=registry\b", str(given.get("outputs", ""))):
                 return "pushes from docker/build-push-action"
-        # A trailing backslash continues a command, and a comment is not one.
-        script = re.sub(r"\\\n\s*", " ", str(step.get("run", "")))
-        script = re.sub(r"(?m)(^|\s)#.*$", "", script)
+        # Only a line that is all comment is dropped: a `#` later in a line may be
+        # inside quotes, with a command after it. A trailing backslash continues
+        # a command, but not a comment, so the comments go first.
+        script = re.sub(r"(?m)(?<!\\\n)^[ \t]*#.*$", "", str(step.get("run", "")))
+        script = re.sub(r"\\\n\s*", " ", script)
         found = PUSH_COMMAND.search(script)
         if found:
             return f"runs `{found.group(0).strip()}`"
@@ -87,8 +91,9 @@ def check_shared(workflow):
     needs = job.get("needs") or []
     if condition != ATTEST_IF:
         yield f"{SHARED}: the attest job must run on `{ATTEST_IF}`, not `{condition}`"
-    if "merge" not in ([needs] if isinstance(needs, str) else needs):
-        yield f"{SHARED}: the attest job must need the merge job, which pushes the index"
+    if ([needs] if isinstance(needs, str) else needs) != ["merge"]:
+        # A second job that is skipped would skip attest after merge has pushed.
+        yield f"{SHARED}: the attest job must need the merge job, which pushes the index, and no other"
     if (step.get("with") or {}).get("digest") != DIGEST:
         yield f"{SHARED}: the attest step must take its digest from {DIGEST}"
     if "if" in step or job.get("continue-on-error") or step.get("continue-on-error"):
