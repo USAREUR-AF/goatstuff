@@ -186,6 +186,8 @@ jobs:
         run: |
           set -o pipefail
           python3 -m pytest -q ops 2>&1 | tail -20
+      - name: every image workflow publishes through the attesting shared build
+        run: python3 ops/ci/check-images-attested.py
       - name: Ansible roles and templates resolve
         run: bash ops/ci/check-role-template-refs-resolve.sh
       - name: playbooks parse

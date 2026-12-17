@@ -391,7 +391,8 @@ orchestrator's `/ws` event stream (real observer samples + gate verdicts) — no
 Rust/axum service built to a SHA-pinned image. All four images the hosted
 instance runs are built by CI (`.github/workflows/trust-sandbox-image.yml` →
 `ghcr.io/usareur-af/{trust-sandbox-orchestrator,trust-sandbox-web,trust-sandbox-spire,caddy-cloudflare}`,
-`:latest` + `:sha-<short>` multi-arch). Primary delivery is the in-repo
+`:latest` + `:sha-<short>` multi-arch, through the shared `_image-build.yml`, so each carries
+signed provenance and SBOMs: [ci.md](ci.md#images-are-published-signed)). Primary delivery is the in-repo
 `ops/serve/trust-sandbox/docker-compose.yml` (`docker compose up`), which *builds*
 the images locally and tags them `:dev` — `:dev` is the local-build tag, never a
 deploy pin. The **hosted** overlay pins each image to an immutable

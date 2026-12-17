@@ -27,6 +27,14 @@ local-build tag only, never a deploy pin.
 all four → update the four `@sha256` digests in `docker-compose.hosted.yml` (a PR) →
 `docker compose … pull && up -d` on the VM. Get a digest with
 `docker buildx imagetools inspect ghcr.io/usareur-af/<pkg>:sha-<merge> --format '{{.Manifest.Digest}}'`.
+Verify each digest before it goes into the PR. A tag appears before its signatures do, so a
+build that failed to sign can leave a tag whose digest must not be pinned:
+
+```bash
+gh attestation verify oci://ghcr.io/usareur-af/<pkg>@sha256:<index-digest> --repo USAREUR-AF/goatstuff --signer-workflow USAREUR-AF/goatstuff/.github/workflows/_image-build.yml
+```
+
+Run it again with `--predicate-type https://spdx.dev/Document/v2.3` for the SBOMs.
 
 ## 1. Provision the VM
 

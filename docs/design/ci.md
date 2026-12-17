@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Built:** the `changes` job and `ci-result` in `.github/workflows/ci.yml`, with `ops/ci/ci-changes.py` and its tests. **Measured:** against the last 40 merged pull requests (below). **Not built:** a ruleset that requires `ci-result` (an organisation setting) |
+| Status | **Built:** the `changes` job and `ci-result` in `.github/workflows/ci.yml`, with `ops/ci/ci-changes.py` and its tests; signed provenance and SBOMs for every image, and the check that holds image workflows to them (below). **Measured:** against the last 40 merged pull requests (below). **Not built:** a ruleset that requires `ci-result` (an organisation setting) |
 | Related | goatcore's `docs/design/ci-discipline.md`, which holds the same pattern for goatcore |
 
 ## What runs
@@ -34,6 +34,35 @@ each job passed or was skipped, and fails when one failed or was cancelled, or w
 reports on every pull request and in a merge queue (`ci.yml` runs on `merge_group`),
 however many jobs were skipped. Requiring the jobs themselves would block every pull
 request that skips one.
+
+## Images are published signed
+
+Every image this repository publishes is built by `.github/workflows/_image-build.yml`,
+which each `*-image.yml` calls. On `main` and on a release tag it pushes one index for
+`linux/amd64` and `linux/arm64`. Its `attest` job then signs SLSA provenance and one SPDX
+2.3 SBOM per platform with the index digest as subject, pushes them beside the image and
+verifies them (`.github/actions/attest-image`). Any other ref, a pull request included,
+builds and pushes nothing. `_image-build.yml` and the action are goatcore's files, and the
+design is goatcore's
+[sbom-and-provenance.md](https://github.com/usareur-af/goatcore/blob/main/docs/design/sbom-and-provenance.md).
+
+Anyone can verify a published image:
+
+```bash
+gh attestation verify oci://ghcr.io/usareur-af/goat-mesh-health:latest --repo USAREUR-AF/goatstuff --signer-workflow USAREUR-AF/goatstuff/.github/workflows/_image-build.yml
+```
+
+Add `--predicate-type https://spdx.dev/Document/v2.3` to verify its SBOMs.
+
+`ops/ci/check-images-attested.py` runs in the `python-and-ansible` job and keeps a new
+workflow from publishing an unsigned image. It refuses:
+
+| What the check refuses | Reason for refusing it |
+|---|---|
+| a job with `packages: write` that does not call `_image-build.yml` | that scope is what lets a job push to this repository's registry |
+| a job with no token permissions named, or with `write-all` | the scope above could be held without showing in the file |
+| a registry login or an image push in any other workflow or local action | a push can use a stored credential instead of the job's token |
+| an `_image-build.yml` whose `attest` job is gone, can be skipped or may fail | every image depends on that one job |
 
 ## Measured
 
