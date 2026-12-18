@@ -2218,6 +2218,7 @@ g.node.aged.selected {
 /* --- sibling-page nav (COP / TOP / WHO), shared across all three headers --- */
 .page-nav {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-left: 18px;
 }

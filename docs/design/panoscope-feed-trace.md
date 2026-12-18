@@ -6,8 +6,8 @@ whether it arrives at each. It is part of
 data crosses to another site only because something there asked for it, so a
 missing feed is either not asked for, asked for and not reachable, or silent.
 
-**Status:** the endpoint `GET /api/trace` is built. The page that draws it and
-`goat flow <key> --sites` are designed, not built.
+**Status:** the endpoint `GET /api/trace` and the page `/trace` are built.
+`goat flow <key> --sites` is designed, not built.
 
 ## How a trace runs
 
@@ -45,6 +45,17 @@ the caller can name the site with `home=<site>`.
 A sample's timestamp carries the id of the router that first stamped it. The
 trace uses that to tell which site a sample came from, so a key every site
 publishes, such as `ops/fabric/health/**`, is not green on a site's own samples.
+
+## The page
+
+`/trace` takes a key, draws one line from the publishing site to each site in the
+color and shape of its state, and gives the reason, what asked and what was
+heard. Its first line sums the trace up: a site that is amber or red is named
+before one that could not be determined.
+
+`/trace?key=<key>` runs the trace when it opens, so another page can link to it;
+`home=<site>` and `window_s=30` are optional. The page does not repeat a trace on
+its own, because each one opens a session to every site's router.
 
 ## Who may trace
 

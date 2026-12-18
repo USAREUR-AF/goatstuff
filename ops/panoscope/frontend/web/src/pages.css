@@ -236,3 +236,60 @@
   margin-right: 6px;
   vertical-align: middle;
 }
+
+/* --- trace page --- */
+.trace-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.trace-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-dim, #8b93a7);
+}
+.trace-form .trace-key { flex: 1 1 280px; }
+.trace-form input, .trace-form select, .trace-form button {
+  height: 32px;
+  background: var(--bg, #0d1118);
+  color: var(--text, #dbe1ee);
+  border: 1px solid var(--border, #3a4358);
+  border-radius: 4px;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+.trace-form button { cursor: pointer; padding-inline: 16px; }
+.trace-form button:disabled { cursor: progress; opacity: 0.5; }
+.trace-status { font-size: 13px; margin: 10px 0 0; }
+.panel h2.trace-verdict { font-size: 16px; letter-spacing: 0; }
+.panel h2.trace-verdict.state-green { color: var(--ok, #38c172); }
+.panel h2.trace-verdict.state-amber { color: var(--warn, #e2a03f); }
+.panel h2.trace-verdict.state-red { color: var(--bad, #e05252); }
+.trace-table td { vertical-align: top; }
+.trace-table .trace-why { white-space: normal; min-width: 220px; }
+.trace-sr {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.trace-unknown, .panel h2.trace-verdict.trace-unknown { color: var(--text, #dbe1ee); }
+.cli-note code { white-space: nowrap; }
+/* One link per site, drawn in the color of its state. */
+.trace-line {
+  display: block;
+  width: 72px;
+  margin-top: 8px;
+  border-top: 2px none currentColor;
+}
+.trace-line-solid { border-top-style: solid; }
+.trace-line-dashed { border-top-style: dashed; }
+.trace-line-dotted { border-top-style: dotted; }
+.trace-line-broken {
+  height: 2px;
+  background: linear-gradient(to right, currentColor 35%, transparent 35% 65%, currentColor 65%);
+}

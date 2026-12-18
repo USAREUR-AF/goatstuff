@@ -2,7 +2,7 @@
 //
 // Static server for the Playwright specs: serves ../web/ with the same path
 // mapping as the Rust binary's embed.rs (`/` → index.html, `/top`, `/who`,
-// `/access` and `/access/identity` → their pages, any other unknown path →
+// `/trace`, `/access` and `/access/identity` → their pages, any other unknown path →
 // index.html). The specs mock /api/* and the WebSocket in the browser, so no
 // backend runs. Node standard library only.
 //
@@ -20,6 +20,7 @@ const PAGES = {
   "": "index.html",
   top: "top.html",
   who: "who.html",
+  trace: "trace.html",
   access: "access.html",
   "access/identity": "access.html",
 };
