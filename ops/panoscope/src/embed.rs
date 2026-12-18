@@ -28,11 +28,12 @@ struct Frontend;
 /// fabric" wording (byte-stable), an org lexicon to "org" / "<site> Fabric".
 pub async fn serve_embedded(uri: Uri, lexicon: &Lexicon) -> Response {
     let raw = uri.path().trim_start_matches('/');
-    // Empty path → index.html; the sibling top/who pages get clean paths.
+    // Empty path → index.html; the sibling pages get clean paths.
     let candidate = match raw {
         "" => "index.html",
         "top" => "top.html",
         "who" => "who.html",
+        "trace" => "trace.html",
         // /access + the R.3 identity deep-link route (ADR 1026:
         // `<cop>/access/identity?id=<identity_id>`) both render the
         // access page; the JS reads the path + query.
@@ -123,6 +124,14 @@ mod tests {
             ct.to_str().unwrap().starts_with("text/html"),
             "expected text/html, got {ct:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn trace_path_serves_the_trace_page() {
+        let resp = serve_embedded("/trace".parse().unwrap(), &Lexicon::default()).await;
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+        let html = String::from_utf8(bytes.to_vec()).unwrap();
+        assert!(html.contains("/src/trace.js"), "/trace did not serve trace.html");
     }
 
     #[tokio::test]

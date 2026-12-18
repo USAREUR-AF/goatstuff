@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>panoscope trace — __LEX_FABRIC__</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/pages.css" />
+  </head>
+  <body class="page-body">
+    <header>
+      <span class="brand">PANOSCOPE</span>
+      <span class="separator">·</span>
+      <span class="subtitle">TRACE · where a key goes · __LEX_FABRIC__</span>
+      <nav class="page-nav">
+        <a href="/">COP</a>
+        <a href="/top">TOP</a>
+        <a href="/who">WHO</a>
+        <a href="/trace" class="active">TRACE</a>
+        <a href="/access">ACCESS</a>
+      </nav>
+    </header>
+
+    <main class="page-main" id="main">
+      <section class="panel">
+        <h2>TRACE A KEY</h2>
+        <form id="trace-form" class="trace-form">
+          <label class="trace-key">Key
+            <input id="trace-key" name="key" required autocomplete="off" spellcheck="false" placeholder="acme/radar/v1" />
+          </label>
+          <label>Published at (if no router lists it)
+            <input id="trace-home" name="home" autocomplete="off" spellcheck="false" placeholder="site name" />
+          </label>
+          <label>Listen for
+            <select id="trace-window" name="window_s">
+              <option value="10">10 s</option>
+              <option value="30">30 s</option>
+            </select>
+          </label>
+          <button type="submit" id="trace-run">Trace</button>
+        </form>
+        <p class="trace-status" id="trace-status" role="status">Shows which sites ask for a key, and whether it arrives at each.</p>
+      </section>
+
+      <section class="panel" id="trace-result" hidden>
+        <h2 id="trace-verdict" class="trace-verdict"></h2>
+        <p class="empty-note" id="trace-meta"></p>
+        <div class="table-scroll">
+          <table class="data-table trace-table">
+            <thead>
+              <tr>
+                <th>FROM</th><th><span class="trace-sr">LINK</span></th><th>SITE</th><th>STATE</th>
+                <th>WHY</th><th>ASKED FOR BY</th><th>SAMPLES HEARD</th>
+              </tr>
+            </thead>
+            <tbody id="trace-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer class="cli-note">
+        The same trace from a terminal: <code>goat flow &lt;key&gt; --sites</code>.
+      </footer>
+    </main>
+
+    <script type="module" src="/src/trace.js"></script>
+  </body>
+</html>

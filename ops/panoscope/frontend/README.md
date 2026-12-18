@@ -40,9 +40,9 @@ same path mapping as `embed.rs`. No backend runs.
 ## File layout
 
 - [`web/index.html`](web/index.html) — page shell with header / graph
-  SVG / info panel / legend strip. `top.html`, `who.html` and
-  `access.html` are the sibling pages served at `/top`, `/who` and
-  `/access`.
+  SVG / info panel / legend strip. `top.html`, `who.html`,
+  `trace.html` and `access.html` are the sibling pages served at `/top`,
+  `/who`, `/trace` and `/access`.
 - [`web/src/main.js`](web/src/main.js) — bootstrap. Builds the
   renderer, starts the legend, opens the WS, wires events to the
   renderer + node-info panel.
