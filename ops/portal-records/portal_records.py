@@ -28,14 +28,16 @@ from pathlib import Path
 import yaml
 
 HERE = Path(__file__).resolve().parent
-KEY = re.compile(r"(?<![0-9A-Za-z/_-])(?:volatile/)?([0-9a-f]{32}(?:/[A-Za-z0-9_.*-]+)+)")
+# A chunk may start with `@`: a verbatim chunk, which no wildcard matches
+# (goatcore ADR 1270 puts raw captures under `@pcap` for that reason).
+KEY = re.compile(r"(?<![0-9A-Za-z/_-])(?:volatile/)?([0-9a-f]{32}(?:/@?[A-Za-z0-9_.*-]+)+)")
 VERSION = re.compile(r"v[0-9]+")
 KINDS = {".proto": "protobuf-source", ".fds": "protobuf-fds", ".xsd": "xsd"}
 
 
 def covers(pattern: str, key: str) -> bool:
     p, k = pattern.split("/"), key.split("/")
-    return len(p) == len(k) and all(a in ("*", b) for a, b in zip(p, k))
+    return len(p) == len(k) and all(a == b or (a == "*" and not b.startswith("@")) for a, b in zip(p, k))
 
 
 def load(path: Path) -> list[dict]:
