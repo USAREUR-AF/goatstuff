@@ -48,7 +48,7 @@ path = "src/lib.rs"
 version = "0.1.89"
 
 [dependencies.base64]
-version = "0.22.1"
+version = "0.23.1"
 
 [dependencies.rustls]
 version = "0.23.31"
@@ -76,7 +76,7 @@ features = [
 ]
 
 [dependencies.socket2]
-version = "0.5.7"
+version = "0.6.3"
 features = ["all"]
 
 [dependencies.time]

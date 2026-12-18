@@ -42,7 +42,7 @@ path = "src/main.rs"
 zenoh = { version = "=1.10.2", features = ["unstable"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal"] }
 # axum 0.7 to match the repo standard (ops/panoscope/Cargo.toml).
-axum = "0.7"
+axum = "0.8"
 clap = { version = "4", features = ["derive", "env"] }
 anyhow = "1"
 tracing = "0.1"

@@ -39,17 +39,17 @@ zenoh = { version = "=1.10.2", features = ["unstable"] }
 # the router's live per-owner stores — zero router involvement. Reader-only;
 # must stay format-compatible with zenoh-backend-rocksdb =1.9.0 (revalidate at
 # any zenoh version bump — zenoh-version-pinning.md).
-rocksdb = "0.24"
+rocksdb = "0.25"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time", "sync"] }
 clap = { version = "4", features = ["derive", "env"] }
-prost = "0.13"
+prost = "0.14"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 anyhow = "1"
 # http(s) budget-source fetch (the portal /api/budget-projection resolver;
 # ADR 1075 fold-in). Sync on purpose — one bounded local GET per 60 s cycle,
 # same posture as the std::fs read it generalizes.
-ureq = "2"
+ureq = "3"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
