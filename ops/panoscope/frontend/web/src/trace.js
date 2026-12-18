@@ -51,12 +51,13 @@ export function verdict(report) {
   const at = (...states) =>
     report.sites.filter((s) => states.includes(s.state)).map((s) => s.site);
   const failing = at("amber", "red");
+  const known = at("green", "not_asked", "amber", "red");
+  const unknown = report.sites.filter((s) => !known.includes(s.site)).map((s) => s.site);
   if (failing.length) {
     const color = at("red").length ? "state-red" : "state-amber";
-    return { text: `Not arriving at ${failing.join(", ")}`, color };
+    const also = unknown.length ? `; could not be determined at ${unknown.join(", ")}` : "";
+    return { text: `Not arriving at ${failing.join(", ")}${also}`, color };
   }
-  const known = at("green", "not_asked");
-  const unknown = report.sites.filter((s) => !known.includes(s.site)).map((s) => s.site);
   if (unknown.length) {
     return { text: `Could not be determined at ${unknown.join(", ")}`, color: "trace-unknown" };
   }
@@ -147,7 +148,10 @@ async function trace() {
   say(`Asking every site's router, then listening for up to ${params.get("window_s")} s…`);
   try {
     const resp = await fetch(`/api/trace?${params}`);
-    if (handleResponse(resp)) return;
+    if (handleResponse(resp)) {
+      say("");
+      return;
+    }
     if (!resp.ok) {
       say(`The trace did not run: ${(await resp.text()).trim() || `HTTP ${resp.status}`}`, "state-red");
       return;

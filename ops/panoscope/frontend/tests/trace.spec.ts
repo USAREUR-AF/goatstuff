@@ -54,7 +54,7 @@ test("the verdict puts a known failure before an unknown", () => {
   const of = (...states: string[]) =>
     verdict(report(states.map((s, i) => site(`s${i}`, s)))).text;
   expect(of("green", "not_asked")).toBe("Arriving at every site that asks for it");
-  expect(of("red", "grey")).toBe("Not arriving at s0");
+  expect(of("red", "grey")).toBe("Not arriving at s0; could not be determined at s1");
   expect(of("green", "amber")).toBe("Not arriving at s1");
   expect(of("green", "grey")).toBe("Could not be determined at s1");
   expect(of("green", "later_state")).toBe("Could not be determined at s1");
@@ -71,7 +71,7 @@ test("a state the page does not know keeps its name and is not green", () => {
 test("a link with a key runs one trace and draws every site", async ({ page }) => {
   const seen = await backend(page, 200, EVERY_STATE);
   await page.goto("/trace?key=acme%2Fradar%2Fv1&home=north");
-  await expect(page.locator("#trace-verdict")).toHaveText("Not arriving at south, east");
+  await expect(page.locator("#trace-verdict")).toHaveText("Not arriving at south, east; could not be determined at west");
   await expect(page.locator("#trace-rows tr")).toHaveCount(5);
   expect(seen).toHaveLength(1);
   expect(seen[0].searchParams.get("key")).toBe("acme/radar/v1");

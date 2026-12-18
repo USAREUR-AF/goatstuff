@@ -50,8 +50,8 @@ publishes, such as `ops/fabric/health/**`, is not green on a site's own samples.
 
 `/trace` takes a key, draws one line from the publishing site to each site in the
 color and shape of its state, and gives the reason, what asked and what was
-heard. Its first line sums the trace up: a site that is amber or red is named
-before one that could not be determined.
+heard. Its first line sums the trace up: the sites that are amber or red come
+first, then any that could not be determined.
 
 `/trace?key=<key>` runs the trace when it opens, so another page can link to it;
 `home=<site>` and `window_s=30` are optional. The page does not repeat a trace on
