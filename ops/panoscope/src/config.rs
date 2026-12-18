@@ -33,6 +33,12 @@ pub struct Config {
     /// router has `enable_mtls: true` on its TLS listener.
     pub zenoh_tls: TlsConfig,
 
+    /// One router per site of this goatnet, for the feed trace
+    /// (`/api/trace`). Reached with the same TLS identity as
+    /// `zenoh_endpoint`. Empty: the trace answers 503.
+    #[serde(skip)]
+    pub site_routers: Vec<crate::feed_trace::SiteRouter>,
+
     /// Vendor portal /api/schemas URL. Resolver tries this first;
     /// falls back to the embedded map on 404 / connection-refused.
     pub portal_schemas_url: String,
@@ -208,6 +214,7 @@ impl Default for Config {
             bind: "0.0.0.0:8080".parse().expect("default bind parses"),
             zenoh_endpoint: "tcp/127.0.0.1:7447".to_string(),
             zenoh_tls: TlsConfig::default(),
+            site_routers: Vec::new(),
             portal_schemas_url: "https://portal.goat.example/api/schemas".to_string(),
             portal_refresh_secs: 60,
             portal_api_key: String::new(),
@@ -241,6 +248,7 @@ impl Config {
     /// Env vars:
     /// - `PANOSCOPE_BIND`              — bind addr
     /// - `PANOSCOPE_ZENOH_ENDPOINT`    — Zenoh router endpoint
+    /// - `PANOSCOPE_SITE_ROUTERS`      — `site=endpoint,...`, for the feed trace
     /// - `PANOSCOPE_ZENOH_MTLS_ENABLED`         — "true" enables TLS injection
     /// - `PANOSCOPE_ZENOH_TLS_ROOT_CA`          — PEM path (trust root)
     /// - `PANOSCOPE_ZENOH_TLS_CLIENT_CERT`      — PEM path (client cert)
@@ -257,6 +265,10 @@ impl Config {
         }
         if let Ok(v) = std::env::var("PANOSCOPE_ZENOH_ENDPOINT") {
             c.zenoh_endpoint = v;
+        }
+        if let Ok(v) = std::env::var("PANOSCOPE_SITE_ROUTERS") {
+            c.site_routers =
+                crate::feed_trace::parse_site_routers(&v).context("PANOSCOPE_SITE_ROUTERS parse")?;
         }
         if let Ok(v) = std::env::var("PANOSCOPE_ZENOH_MTLS_ENABLED") {
             c.zenoh_tls.enabled = matches!(v.to_ascii_lowercase().as_str(), "true" | "1" | "yes");

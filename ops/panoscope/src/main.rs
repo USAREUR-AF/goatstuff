@@ -24,6 +24,7 @@ mod access_view;
 mod config;
 mod decoder;
 mod embed;
+mod feed_trace;
 mod health_wire;
 mod minio_replay;
 mod model;
@@ -71,7 +72,7 @@ async fn main() -> Result<()> {
 
     // Start the zenoh client + tails BEFORE binding HTTP so /healthz only
     // returns ok once we have a live session.
-    let state = zenoh_client::run(
+    let mut state = zenoh_client::run(
         &config.zenoh_endpoint,
         &config.zenoh_tls,
         config.sampling_per_topic_eps,
@@ -79,6 +80,10 @@ async fn main() -> Result<()> {
         resolver,
     )
     .await?;
+    state.trace_routers = Arc::new(feed_trace::TraceRouters::new(
+        config.site_routers.clone(),
+        config.zenoh_tls.clone(),
+    ));
 
     // MinIO replay-on-boot handles. Re-hydrates the peer registry from the
     // audit-subscriber's NDJSON history so a container-recreate that wipes
@@ -609,6 +614,7 @@ fn build_router(
         .route("/api/samples", get(samples))
         .route("/api/samples/decoded", get(samples_decoded))
         .route("/api/top", get(top))
+        .route("/api/trace", get(trace))
         .route("/api/access/catalog", get(access_catalog))
         .route("/api/access/catalog/topics", get(access_catalog_topics))
         .route("/api/access/query/why", get(access_query_why))
@@ -653,6 +659,53 @@ async fn peer_is_synthetic(shared: &SharedState, peer_id: &str) -> bool {
         .peers
         .get(peer_id)
         .is_some_and(|p| p.synthetic == Some(true))
+}
+
+#[derive(Deserialize)]
+struct TraceQuery {
+    key: String,
+    /// The site that publishes the key, when the routers cannot say.
+    home: Option<String>,
+    window_s: Option<u64>,
+}
+
+/// Which sites asked for a key, and is it arriving at each (ADR 1365)? See
+/// `feed_trace`. Spends one fabric-probe permit (ADR 1123); with none free,
+/// every site is grey.
+async fn trace(
+    State(app): State<AppState>,
+    headers: axum::http::HeaderMap,
+    axum::extract::Query(q): axum::extract::Query<TraceQuery>,
+) -> Result<axum::Json<feed_trace::TraceReport>, (axum::http::StatusCode, String)> {
+    use axum::http::StatusCode;
+    let key = q.key.trim();
+    zenoh::key_expr::KeyExpr::try_from(key)
+        .map_err(|e| (StatusCode::BAD_REQUEST, format!("`{key}` is not a key expression: {e}")))?;
+    if !app.viewer_scope(&headers).await.allows_trace(key) {
+        return Err((
+            StatusCode::FORBIDDEN,
+            "viewer scope does not cover this key (ADR 1073)".to_string(),
+        ));
+    }
+    let routers = app.shared.trace_routers.clone();
+    if routers.sites.is_empty() {
+        return Err((
+            StatusCode::SERVICE_UNAVAILABLE,
+            "no site routers are configured: set PANOSCOPE_SITE_ROUTERS".to_string(),
+        ));
+    }
+    if let Some(home) = q.home.as_deref() {
+        if !routers.sites.iter().any(|r| r.site == home) {
+            return Err((StatusCode::BAD_REQUEST, format!("`{home}` is not a configured site")));
+        }
+    }
+    let window =
+        q.window_s.unwrap_or(feed_trace::DEFAULT_WINDOW_SECS).clamp(1, feed_trace::MAX_WINDOW_SECS);
+    let report = match app.shared.fabric_probes.clone().try_acquire_owned() {
+        Ok(_permit) => feed_trace::run(&routers, key, q.home.as_deref(), window).await,
+        Err(_) => feed_trace::not_run(&routers, key, window, "too many fabric probes are running; try again"),
+    };
+    Ok(axum::Json(report))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -2089,6 +2142,17 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[tokio::test]
+    async fn trace_refuses_bad_keys_and_says_when_it_is_not_configured() {
+        for (uri, want) in [
+            ("/api/trace?key=acme//x", StatusCode::BAD_REQUEST),
+            ("/api/trace?key=acme/x", StatusCode::SERVICE_UNAVAILABLE),
+        ] {
+            let req = Request::builder().uri(uri).body(Body::empty()).unwrap();
+            assert_eq!(test_router().oneshot(req).await.unwrap().status(), want, "{uri}");
+        }
     }
 
     // ADR 1073: the /who roster is identity-administration data. Enforce

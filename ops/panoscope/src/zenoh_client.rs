@@ -84,6 +84,9 @@ pub struct SharedState {
     /// convert fabric pressure into HTTP latency and eventually into held
     /// connections, which is the wedge one layer up.
     pub fabric_probes: Arc<Semaphore>,
+    /// The per-site routers a feed trace reads (`feed_trace`). Empty until
+    /// `main` sets it from the config; empty means tracing is not configured.
+    pub trace_routers: Arc<crate::feed_trace::TraceRouters>,
     /// The snapshot build shared across viewers and WebSocket connects
     /// (`snapshot_view::shared_snapshot_build`).
     pub snapshot_build: crate::snapshot_view::SnapshotBuildCache,
@@ -118,6 +121,7 @@ impl SharedState {
             )),
             session: Arc::new(RwLock::new(None)),
             fabric_probes: Arc::new(Semaphore::new(MAX_INFLIGHT_FABRIC_PROBES)),
+            trace_routers: Arc::default(),
             snapshot_build: Arc::new(tokio::sync::Mutex::new(None)),
             view_model: Arc::new(tokio::sync::RwLock::new(Arc::new(
                 crate::view::model::FabricModel::empty(),
