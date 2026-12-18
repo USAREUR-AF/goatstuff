@@ -7,7 +7,9 @@ data crosses to another site only because something there asked for it, so a
 missing feed is either not asked for, asked for and not reachable, or silent.
 
 **Status:** the endpoint `GET /api/trace` and the page `/trace` are built.
-`goat flow <key> --sites` is designed, not built.
+`goat flow <key> --sites` (goatcore `crates/goat-cli`) and the portal catalogue's
+"Trace" link to `/trace?key=<topic>` are built. Not built: the deploy role that
+renders `PANOSCOPE_SITE_ROUTERS` from a deployment's configuration.
 
 ## How a trace runs
 
