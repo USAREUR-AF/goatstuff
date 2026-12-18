@@ -14,6 +14,7 @@ The `-cli` router's direct service to microscope:9750 is the same in both.
 Run: python3 -m pytest -q ops/ansible/tests/test_microscope_door_listener_render.py
 """
 from pathlib import Path
+import re
 import unittest
 
 import jinja2
@@ -217,6 +218,24 @@ class Tasks(unittest.TestCase):
         self.assertIn("traefik_backend_mtls | default(false) | bool", that)
         self.assertIn("microscope_oauth2_proxy_mtls_image is regex('@sha256:[0-9a-f]{64}$')", that)
         self.assertLess(self.names.index(t["name"]), self.names.index("microscope | compose dir"))
+
+    def test_refuses_client_ids_that_are_not_a_list_of_spiffe_paths(self):
+        t = self.task("microscope | the mutual-TLS listener needs the door, its clients, its build and Traefik's SVID")
+        env = environment()
+        # As Ansible's regex test does, match the value's text.
+        env.tests["regex"] = lambda v, pattern: re.search(pattern, str(v)) is not None
+        checks = [env.compile_expression(c) for c in t["ansible.builtin.assert"]["that"]
+                  if "microscope_oauth2_proxy_listener_client_spiffe_ids" in c]
+
+        def admitted(ids):
+            return all(c(microscope_oauth2_proxy_listener_client_spiffe_ids=ids) for c in checks)
+
+        for ids in (["traefik"], ["traefik", "lan/traefik"]):
+            with self.subTest(ids=ids):
+                self.assertTrue(admitted(ids))
+        for ids in ([], "traefik", {"traefik": 1}, [123], ["traefik", 123], [True], [None], ["/traefik"], ["a b"]):
+            with self.subTest(ids=ids):
+                self.assertFalse(admitted(ids))
 
     def test_the_spire_entry_names_the_door_and_selects_its_sidecar(self):
         t = self.task("microscope | SPIRE entry for the door's sidecar")

@@ -17,13 +17,13 @@
 
 ## Prerequisites
 
-The role refuses the switch unless `panoscope_oauth2_proxy_enabled` is true (the listener is the door's), `traefik_backend_mtls` is true (Traefik's own SVID, goatcore `traefik-acme`), the client identities are a non-empty list of SPIFFE paths, and `panoscope_oauth2_proxy_mtls_image` is pinned by digest.
+The role refuses the switch unless `panoscope_oauth2_proxy_enabled` is true (the listener is the door's), `traefik_backend_mtls` is true (Traefik's own SVID, goatcore `traefik-acme`), the client identities are a non-empty list of strings, each a SPIFFE path, and `panoscope_oauth2_proxy_mtls_image` is pinned by digest.
 
 ## Order
 
 | Direction | Steps |
 |---|---|
-| On | SPIRE entry; the sidecar starts and the play waits for its certificate on disk; the door starts with both listeners; the play waits for 4443 on the door's Traefik-network address; then the route file moves to 4443. A failure at any step leaves the route on 4180, which stays up. |
+| On | SPIRE entry; the sidecar starts and the play waits for its certificate on disk; the door starts with both listeners; the play waits for 4443 on the door's Traefik-network address; then the route file moves to 4443. A failure at any step leaves the route on 4180. Until the door is recreated, the running door keeps serving it. If the recreated door does not start, nothing answers on 4180 until the cause is fixed and the play re-run, or the play is re-run with the switch false. |
 | Off | one re-run of `panoscope.yml` with the switch false: the route returns to 4180 before the door changes, then the door returns to the upstream image without the sidecar. The SPIRE entry stays; it names no running workload. |
 
 The certificate is short-lived: the sidecar renews it from the SPIRE agent's socket (`panoscope_oauth2_proxy_spire_socket_dir`) for as long as the door runs.
