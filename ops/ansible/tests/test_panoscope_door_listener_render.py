@@ -238,7 +238,10 @@ class Tasks(unittest.TestCase):
         self.assertIn("panoscope_oauth2_proxy_enabled | bool", that)
         self.assertIn("traefik_backend_mtls | default(false) | bool", that)
         self.assertIn("panoscope_oauth2_proxy_mtls_image is regex('@sha256:[0-9a-f]{64}$')", that)
-        self.assertLess(self.names.index(t["name"]), self.names.index("panoscope | render oauth2-proxy-panoscope.env (mode 0600)"))
+        # A refused switch changes nothing: no portal key, DNS record or file.
+        self.assertLess(self.names.index(t["name"]), self.names.index("panoscope | portal key — key dir"))
+        self.assertLess(self.names.index(t["name"]),
+                        self.names.index("panoscope | Cloudflare — create missing A records (publish mode)"))
 
     def test_refuses_client_ids_that_are_not_a_list_of_spiffe_paths(self):
         t = self.task("panoscope | the mutual-TLS listener needs the door, its clients, its build and Traefik's SVID")
