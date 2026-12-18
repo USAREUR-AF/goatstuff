@@ -310,6 +310,14 @@ impl ViewerScope {
         }
     }
 
+    /// May this viewer trace `key`, which may hold wildcards? `allows_key`
+    /// reads the key as text, so a wildcard that could reach the platform
+    /// audit keys is refused to every scope below Full.
+    pub fn allows_trace(&self, key: &str) -> bool {
+        *self == ViewerScope::Full
+            || (self.allows_key(key) && !crate::feed_trace::intersects(key, "ops/audit/**"))
+    }
+
     /// Second chance for a key denied by [`allows_key`]: allowed when the
     /// viewer holds the notional grant AND the caller has resolved the
     /// key's publisher to a `synthetic: true` self-declaration.
@@ -938,5 +946,26 @@ mod tests {
         assert_eq!(seen.get("abc123/t/v1"), Some(&3));
         assert!(!ViewerScope::DataAll.filter_sampling_drops(&drops).contains_key("ops/audit/x"));
         assert_eq!(ViewerScope::Full.filter_sampling_drops(&drops).len(), 3);
+    }
+}
+
+#[cfg(test)]
+mod trace_scope_tests {
+    use super::*;
+
+    #[test]
+    fn a_wildcard_cannot_reach_the_audit_keys_below_full() {
+        assert!(ViewerScope::Full.allows_trace("**"));
+        assert!(ViewerScope::DataAll.allows_trace("acme/**"));
+        for key in ["**", "ops/**", "*/audit/**", "ops/audit/x"] {
+            assert!(!ViewerScope::DataAll.allows_trace(key), "{key}");
+        }
+        let scoped = ViewerScope::Scoped {
+            anchors: HashSet::from(["acme".to_string()]),
+            include_notional: false,
+        };
+        assert!(scoped.allows_trace("acme/**"));
+        assert!(!scoped.allows_trace("other/x"));
+        assert!(!scoped.allows_trace("**"));
     }
 }

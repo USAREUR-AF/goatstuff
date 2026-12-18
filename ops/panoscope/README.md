@@ -111,6 +111,19 @@ curl http://localhost:8080/version
 All config via env vars; see [`src/config.rs`](src/config.rs) for the
 field list and defaults.
 
+## Feed trace
+
+`GET /api/trace?key=<key>` answers, per site, whether anything there asks for
+the key and whether it arrives ([ADR 1365], design in
+[`panoscope-feed-trace.md`](../../docs/design/panoscope-feed-trace.md)). It
+needs one router per site:
+
+```bash
+PANOSCOPE_SITE_ROUTERS=north=tls/router.north.example.org:7447,south=tls/router.south.example.org:7447
+```
+
+[ADR 1365]: https://github.com/usareur-af/goatcore/blob/main/docs/adr/1365-data-moves-between-sites-on-demand.md
+
 ## License
 
 Apache-2.0.
