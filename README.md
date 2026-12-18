@@ -39,7 +39,17 @@ Each surface's status, what you bring and what needs your configuration: [docs/R
 
 ## Building
 
-The Rust crates share one workspace and depend on `panoscope-core` from `goatcore` by git tag (see `crates/Cargo.toml`). `cd crates && cargo build --release` builds every surface. Images are published to `ghcr.io/usareur-af/<surface>` by the workflows under `.github/workflows/`.
+From the repository root, build the Rust workspace with Cargo. The first
+build needs access to the dependency registry and the `goatcore` repository.
+[`crates/Cargo.toml`](crates/Cargo.toml) pins `panoscope-core` by Git tag.
+
+```bash
+(cd crates && cargo build --release --locked)
+```
+
+Look for the compiled binaries in `crates/target/release/`. The standalone
+projects in `ops/` have their own build steps. The [image workflows](.github/workflows/)
+publish to `ghcr.io/usareur-af/<surface>`.
 
 ## Contributing and licence
 
