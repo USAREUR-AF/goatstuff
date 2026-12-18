@@ -37,7 +37,7 @@ KINDS = {".proto": "protobuf-source", ".fds": "protobuf-fds", ".xsd": "xsd"}
 
 def covers(pattern: str, key: str) -> bool:
     p, k = pattern.split("/"), key.split("/")
-    return len(p) == len(k) and all(a in ("*", b) for a, b in zip(p, k))
+    return len(p) == len(k) and all(a == b or (a == "*" and not b.startswith("@")) for a, b in zip(p, k))
 
 
 def load(path: Path) -> list[dict]:

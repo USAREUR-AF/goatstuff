@@ -92,3 +92,5 @@ records:
     f = tmp_path / "vars.yml"
     f.write_text(f"key: volatile/{A}/stream/@pcap/radar/node-1\n")
     assert pr.undeclared(p, [f]) == []
+    p.write_text(p.read_text().replace("@pcap", "*"))
+    assert any("@pcap" in line for line in pr.undeclared(p, [f]))
