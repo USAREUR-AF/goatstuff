@@ -8,8 +8,10 @@ missing feed is either not asked for, asked for and not reachable, or silent.
 
 **Status:** the endpoint `GET /api/trace` and the page `/trace` are built.
 `goat flow <key> --sites` (goatcore `crates/goat-cli`) and the portal catalogue's
-"Trace" link to `/trace?key=<topic>` are built. Not built: the deploy role that
-renders `PANOSCOPE_SITE_ROUTERS` from a deployment's configuration.
+"Trace" link to `/trace?key=<topic>` are built. The panoscope role renders
+`PANOSCOPE_SITE_ROUTERS` from `panoscope_site_routers` (site to router endpoint), which a
+goatnet sets in its group_vars; the role has no default. Not built: every site's router
+accepting panoscope's client certificate for the admin-space reads the trace makes.
 
 ## How a trace runs
 

@@ -122,6 +122,10 @@ needs one router per site:
 PANOSCOPE_SITE_ROUTERS=north=tls/router.north.example.org:7447,south=tls/router.south.example.org:7447
 ```
 
+The Ansible role renders it from `panoscope_site_routers`, a mapping of site to
+endpoint set in the goatnet's group_vars. The trace dials with the same TLS
+settings as `PANOSCOPE_ZENOH_ENDPOINT`.
+
 [ADR 1365]: https://github.com/usareur-af/goatcore/blob/main/docs/adr/1365-data-moves-between-sites-on-demand.md
 
 ## License
