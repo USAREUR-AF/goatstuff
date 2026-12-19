@@ -54,6 +54,7 @@
       - microscope_oauth2_proxy_enabled | bool
       - microscope_oauth2_proxy_listener_client_spiffe_ids is sequence and microscope_oauth2_proxy_listener_client_spiffe_ids is not string and microscope_oauth2_proxy_listener_client_spiffe_ids is not mapping
       - microscope_oauth2_proxy_listener_client_spiffe_ids | length > 0
+      - microscope_oauth2_proxy_listener_client_spiffe_ids | reject('string') | list | length == 0
       - microscope_oauth2_proxy_listener_client_spiffe_ids | reject('regex', '^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$') | list | length == 0
       - microscope_oauth2_proxy_mtls_image is regex('@sha256:[0-9a-f]{64}$')
       - microscope_oauth2_proxy_mtls_image != microscope_oauth2_proxy_image

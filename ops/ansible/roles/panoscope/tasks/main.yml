@@ -33,6 +33,31 @@
       goatnet's pin table (ops/pins/fleet-pins.yaml) or in its group_vars.
     quiet: true
 
+# Mutual TLS from the front door (defaults: panoscope_oauth2_proxy_listener_mtls).
+# The route to 4443 works only when the door runs the build that serves it and
+# Traefik has its own SVID to present (traefik_backend_mtls, goatcore
+# traefik-acme); either missing, the console goes dark behind a green play.
+# Checked before any DNS record or file changes.
+- name: panoscope | the mutual-TLS listener needs the door, its clients, its build and Traefik's SVID
+  ansible.builtin.assert:
+    that:
+      - panoscope_oauth2_proxy_enabled | bool
+      - panoscope_oauth2_proxy_listener_client_spiffe_ids is sequence and panoscope_oauth2_proxy_listener_client_spiffe_ids is not string and panoscope_oauth2_proxy_listener_client_spiffe_ids is not mapping
+      - panoscope_oauth2_proxy_listener_client_spiffe_ids | length > 0
+      - panoscope_oauth2_proxy_listener_client_spiffe_ids | reject('string') | list | length == 0
+      - panoscope_oauth2_proxy_listener_client_spiffe_ids | reject('regex', '^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$') | list | length == 0
+      - panoscope_oauth2_proxy_mtls_image is regex('@sha256:[0-9a-f]{64}$')
+      - panoscope_oauth2_proxy_mtls_image != panoscope_oauth2_proxy_image
+      - traefik_backend_mtls | default(false) | bool
+    fail_msg: >-
+      panoscope_oauth2_proxy_listener_mtls is on, so: panoscope_oauth2_proxy_enabled
+      must be true (the listener is the door's); panoscope_oauth2_proxy_listener_client_spiffe_ids
+      lists the admitted clients' paths under the trust domain (e.g. traefik);
+      panoscope_oauth2_proxy_mtls_image is the goat-oauth2-proxy-fips build by
+      digest; and traefik_backend_mtls is true, so Traefik has an SVID to present.
+    quiet: true
+  when: panoscope_oauth2_proxy_listener_mtls | bool
+
 - name: panoscope | pre-flight assert mTLS cert files present (when enabled)
   ansible.builtin.stat:
     path: "{{ item }}"
@@ -308,29 +333,6 @@
       client could supply its own X-Auth-Request-Groups header — enforce
       mode would be forgeable instead of fail-closed. Enable the sidecar
       (which owns those headers) in the same change.
-
-# Mutual TLS from the front door (defaults: panoscope_oauth2_proxy_listener_mtls).
-# The route to 4443 works only when the door runs the build that serves it and
-# Traefik has its own SVID to present (traefik_backend_mtls, goatcore
-# traefik-acme); either missing, the console goes dark behind a green play.
-- name: panoscope | the mutual-TLS listener needs the door, its clients, its build and Traefik's SVID
-  ansible.builtin.assert:
-    that:
-      - panoscope_oauth2_proxy_enabled | bool
-      - panoscope_oauth2_proxy_listener_client_spiffe_ids is sequence and panoscope_oauth2_proxy_listener_client_spiffe_ids is not string and panoscope_oauth2_proxy_listener_client_spiffe_ids is not mapping
-      - panoscope_oauth2_proxy_listener_client_spiffe_ids | length > 0
-      - panoscope_oauth2_proxy_listener_client_spiffe_ids | reject('regex', '^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$') | list | length == 0
-      - panoscope_oauth2_proxy_mtls_image is regex('@sha256:[0-9a-f]{64}$')
-      - panoscope_oauth2_proxy_mtls_image != panoscope_oauth2_proxy_image
-      - traefik_backend_mtls | default(false) | bool
-    fail_msg: >-
-      panoscope_oauth2_proxy_listener_mtls is on, so: panoscope_oauth2_proxy_enabled
-      must be true (the listener is the door's); panoscope_oauth2_proxy_listener_client_spiffe_ids
-      lists the admitted clients' paths under the trust domain (e.g. traefik);
-      panoscope_oauth2_proxy_mtls_image is the goat-oauth2-proxy-fips build by
-      digest; and traefik_backend_mtls is true, so Traefik has an SVID to present.
-    quiet: true
-  when: panoscope_oauth2_proxy_listener_mtls | bool
 
 - name: panoscope | require sidecar secrets when oauth2-proxy is enabled (ADR 1073)
   ansible.builtin.assert:
