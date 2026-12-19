@@ -33,6 +33,17 @@
       goatnet's pin table (ops/pins/fleet-pins.yaml) or in its group_vars.
     quiet: true
 
+- name: panoscope | the feed trace's site routers are site=endpoint pairs
+  ansible.builtin.assert:
+    that:
+      - panoscope_site_routers is mapping
+      - panoscope_site_routers | dict2items | rejectattr('key', 'match', '^[^=,\\s]+$') | list | length == 0
+      - panoscope_site_routers | dict2items | rejectattr('value', 'match', '^[^=,\\s]+$') | list | length == 0
+    fail_msg: >-
+      panoscope_site_routers must map each site name to one router endpoint,
+      with no '=', ',' or space in either (for example north: tls/router.north.example.org:7447).
+    quiet: true
+
 - name: panoscope | pre-flight assert mTLS cert files present (when enabled)
   ansible.builtin.stat:
     path: "{{ item }}"

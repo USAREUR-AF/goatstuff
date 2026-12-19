@@ -79,6 +79,17 @@ panoscope_hostname: "panoscope.{{ site_id | mandatory }}.{{ site_dns_zone | mand
 # `panoscope_zenoh_mtls_enabled: true` to match the router posture.
 panoscope_zenoh_endpoint: "tcp/zenoh-router:7447"
 
+# The feed trace (GET /api/trace, ADR 1365) asks one router per site: a
+# mapping of site name to that site's router endpoint, for example
+#   panoscope_site_routers:
+#     north: tls/router.north.example.org:7447
+#     south: tls/router.south.example.org:7447
+# Set it in the goatnet's group_vars, beside goat_zenoh_connect_endpoints; no
+# role holds a site-to-router list to derive it from. Empty leaves
+# PANOSCOPE_SITE_ROUTERS unset, and the trace refuses with its own reason.
+# The trace dials with the same TLS settings as panoscope_zenoh_endpoint.
+panoscope_site_routers: {}
+
 # Vendor portal /api/schemas URL. Where the portal is not deployed,
 # panoscope's CompositeResolver falls through to the EmbeddedFallback-
 # Resolver (tak/cot, community, notional and the rest of its compiled floor)
