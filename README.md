@@ -41,7 +41,7 @@ Each surface's status, what you bring and what needs your configuration: [docs/R
 
 From the repository root, build the Rust workspace with Cargo. The first
 build needs access to the dependency registry and the `goatcore` repository.
-[`crates/Cargo.toml`](crates/Cargo.toml) pins `panoscope-core` by Git tag.
+[`crates/Cargo.toml`](crates/Cargo.toml) pins `panoscope-core` to a specific goatcore commit.
 
 ```bash
 (cd crates && cargo build --release --locked)
