@@ -16,13 +16,13 @@ serde_json = "1"
 # Protobuf decode capability — same crate panoscope's decoder.rs uses
 # (DescriptorPool::decode + DynamicMessage::decode + serde feature for
 # JSON serialization). Pure-Rust, builds for both native + wasm32.
-prost-reflect = { version = "0.14", features = ["serde"] }
+prost-reflect = { version = "0.16", features = ["serde"] }
 # prost + prost-types let us hand-build FileDescriptorSet values in
 # tests without needing protoc as a build dependency. Promoted from
 # transitive to explicit so the decode-test fixture can construct
 # minimal FDS bytes programmatically.
-prost = "0.13"
-prost-types = "0.13"
+prost = "0.14"
+prost-types = "0.14"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2"
