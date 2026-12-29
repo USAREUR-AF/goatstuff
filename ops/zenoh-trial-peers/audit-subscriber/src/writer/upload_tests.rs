@@ -1,11 +1,15 @@
 //! Exercise the real upload path with synthetic credentials and loopback S3.
 //! Never include captured requests, responses or logs in assertion messages.
-use super::{sink, Batch, Metrics};
+use super::{sink, upload_diagnostic, Batch, Metrics};
 use aws_credential_types::Credentials;
 use aws_sdk_s3::{
-    config::{retry::RetryConfig, BehaviorVersion, Region},
+    config::{retry::RetryConfig, timeout::TimeoutConfig, BehaviorVersion, Region},
+    error::{ConnectorError, SdkError},
+    operation::put_object::PutObjectError,
+    primitives::SdkBody,
     Client,
 };
+use aws_smithy_runtime_api::http::{Response, StatusCode as SmithyStatusCode};
 use axum::{
     body::Bytes,
     http::{HeaderMap, StatusCode},
@@ -48,6 +52,7 @@ enum Reply {
     Service(StatusCode, &'static str),
     Malformed,
     Disconnect,
+    Timeout,
     RetryThenSuccess,
     RetryExhausted,
 }
@@ -61,22 +66,27 @@ async fn upload(reply: Reply, replay: bool) -> String {
     } else {
         1
     };
-    let client = Client::from_conf(
-        aws_sdk_s3::Config::builder()
-            .behavior_version(BehaviorVersion::latest())
-            .region(Region::new("us-east-1"))
-            .credentials_provider(Credentials::new(
-                ACCESS,
-                SECRET,
-                Some(TOKEN.into()),
-                None,
-                "fixture",
-            ))
-            .endpoint_url(&endpoint)
-            .force_path_style(true)
-            .retry_config(RetryConfig::standard().with_max_attempts(attempts))
-            .build(),
-    );
+    let mut config = aws_sdk_s3::Config::builder()
+        .behavior_version(BehaviorVersion::latest())
+        .region(Region::new("us-east-1"))
+        .credentials_provider(Credentials::new(
+            ACCESS,
+            SECRET,
+            Some(TOKEN.into()),
+            None,
+            "fixture",
+        ))
+        .endpoint_url(&endpoint)
+        .force_path_style(true)
+        .retry_config(RetryConfig::standard().with_max_attempts(attempts));
+    if matches!(reply, Reply::Timeout) {
+        config = config.timeout_config(
+            TimeoutConfig::builder()
+                .operation_attempt_timeout(Duration::from_millis(200))
+                .build(),
+        );
+    }
+    let client = Client::from_conf(config.build());
 
     // Retain the generated signatures for negative assertions only.
     let signatures = Arc::new(Mutex::new(Vec::<String>::new()));
@@ -105,7 +115,7 @@ async fn upload(reply: Reply, replay: bool) -> String {
                     (StatusCode::SERVICE_UNAVAILABLE, "SlowDown")
                 }
                 Reply::RetryThenSuccess => return (StatusCode::OK, String::new()),
-                Reply::Disconnect => unreachable!(),
+                Reply::Disconnect | Reply::Timeout => unreachable!(),
             };
             // A storage gateway may echo sensitive inputs in an error response.
             let xml = format!(
@@ -120,6 +130,9 @@ async fn upload(reply: Reply, replay: bool) -> String {
         if matches!(reply, Reply::Disconnect) {
             let (socket, _) = listener.accept().await.unwrap();
             drop(socket);
+            std::future::pending::<()>().await;
+        } else if matches!(reply, Reply::Timeout) {
+            let (_socket, _) = listener.accept().await.unwrap();
             std::future::pending::<()>().await;
         } else {
             axum::serve(listener, app).await.unwrap();
@@ -177,7 +190,7 @@ async fn upload(reply: Reply, replay: bool) -> String {
     let bytes = capture.0.lock().unwrap();
     let logs = std::str::from_utf8(&bytes).expect("invalid log encoding");
     let signatures = signatures.lock().unwrap();
-    if !matches!(reply, Reply::Disconnect) {
+    if !matches!(reply, Reply::Disconnect | Reply::Timeout) {
         assert_eq!(signatures.len(), attempts as usize);
     }
     if let Some(category) = leaked_field(logs, &signatures) {
@@ -313,4 +326,33 @@ async fn exhausted_retries_log_once_and_count_each_dropped_event_once() {
     assert!(line.contains("error=\"service\""));
     assert!(line.contains("s3_code=\"SlowDown\""));
     assert!(line.contains("http_status=503"));
+}
+
+#[tokio::test]
+async fn client_timeout_logs_timeout_category_without_service_code_or_status() {
+    let line = upload(Reply::Timeout, false).await;
+    assert!(line.contains("error=\"timeout\""));
+    assert!(!line.contains("s3_code="));
+    assert!(!line.contains("http_status="));
+}
+
+#[test]
+fn upload_diagnostic_classifies_all_non_service_sdk_error_variants() {
+    let timeout_err: SdkError<PutObjectError> = SdkError::timeout_error("attempt timed out");
+    assert_eq!(upload_diagnostic(&timeout_err), ("timeout", None));
+
+    let dispatch_timeout: SdkError<PutObjectError> =
+        SdkError::dispatch_failure(ConnectorError::timeout("connect timed out".into()));
+    assert_eq!(upload_diagnostic(&dispatch_timeout), ("timeout", None));
+
+    let dispatch_io: SdkError<PutObjectError> =
+        SdkError::dispatch_failure(ConnectorError::io("connection reset".into()));
+    assert_eq!(upload_diagnostic(&dispatch_io), ("transport", None));
+
+    let construction: SdkError<PutObjectError> = SdkError::construction_failure("bad request");
+    assert_eq!(upload_diagnostic(&construction), ("construction", None));
+
+    let raw = Response::new(SmithyStatusCode::try_from(502).unwrap(), SdkBody::empty());
+    let response_err: SdkError<PutObjectError> = SdkError::response_error("truncated body", raw);
+    assert_eq!(upload_diagnostic(&response_err), ("response", None));
 }
