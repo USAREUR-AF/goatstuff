@@ -3,7 +3,13 @@ use crate::{records::ReplayEvent, state::BatchClock, Metrics};
 use anyhow::{Context, Result};
 use aws_config::BehaviorVersion;
 use aws_credential_types::Credentials;
-use aws_sdk_s3::{config::Region, primitives::ByteStream, Client};
+use aws_sdk_s3::{
+    config::Region,
+    error::{ProvideErrorMetadata, SdkError},
+    operation::put_object::PutObjectError,
+    primitives::ByteStream,
+    Client,
+};
 use chrono::Utc;
 use std::{path::PathBuf, time::Duration};
 use tokio::sync::mpsc;
@@ -246,6 +252,47 @@ pub(crate) async fn client(target: Option<&Target>) -> Result<Option<Client>> {
     Ok(Some(Client::from_conf(config)))
 }
 
+// S3-compatible endpoints control the error code as well as the message.
+// Only return fixed labels, even if a response echoes signed request data.
+fn upload_diagnostic(err: &SdkError<PutObjectError>) -> (&'static str, Option<&'static str>) {
+    match err {
+        SdkError::ServiceError(service) => {
+            let code = match service.err().code() {
+                Some("AccessDenied") => "AccessDenied",
+                Some("InvalidAccessKeyId") => "InvalidAccessKeyId",
+                Some("SignatureDoesNotMatch") => "SignatureDoesNotMatch",
+                Some("ExpiredToken") => "ExpiredToken",
+                Some("NoSuchBucket") => "NoSuchBucket",
+                Some("QuotaExceeded") => "QuotaExceeded",
+                Some("XMinioAdminBucketQuotaExceeded") => "XMinioAdminBucketQuotaExceeded",
+                Some("XMinioStorageFull") => "XMinioStorageFull",
+                Some("AuthorizationHeaderMalformed") => "AuthorizationHeaderMalformed",
+                Some("RequestTimeTooSkewed") => "RequestTimeTooSkewed",
+                Some("InvalidBucketName") => "InvalidBucketName",
+                Some("PermanentRedirect") => "PermanentRedirect",
+                Some("BadDigest") => "BadDigest",
+                Some("IncompleteBody") => "IncompleteBody",
+                Some("EntityTooLarge") => "EntityTooLarge",
+                Some("RequestTimeout") => "RequestTimeout",
+                Some("XMinioServerNotInitialized") => "XMinioServerNotInitialized",
+                Some("XMinioIAMNotInitialized") => "XMinioIAMNotInitialized",
+                Some("XMinioBucketMetadataNotInitialized") => "XMinioBucketMetadataNotInitialized",
+                Some("SlowDown") => "SlowDown",
+                Some("ServiceUnavailable") => "ServiceUnavailable",
+                Some("InternalError") => "InternalError",
+                _ => "unknown",
+            };
+            ("service", Some(code))
+        }
+        SdkError::TimeoutError(_) => ("timeout", None),
+        SdkError::DispatchFailure(cause) if cause.is_timeout() => ("timeout", None),
+        SdkError::DispatchFailure(_) => ("transport", None),
+        SdkError::ConstructionFailure(_) => ("construction", None),
+        SdkError::ResponseError(_) => ("response", None),
+        _ => ("unknown", None),
+    }
+}
+
 async fn sink(
     client: Option<Client>,
     bucket: Option<String>,
@@ -309,12 +356,23 @@ async fn sink(
                         .with_label_values(&["error"])
                         .set(batch.count as f64);
                 }
-                error!(error=%e, events=batch.count, replay, "batch upload failed; records unavailable in this sink");
+                let (category, code) = upload_diagnostic(&e);
+                error!(
+                    error = category,
+                    s3_code = code,
+                    http_status = e.raw_response().map(|response| response.status().as_u16()),
+                    events = batch.count,
+                    replay,
+                    "batch upload failed; records unavailable in this sink"
+                );
             }
         }
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod upload_tests;
 
 #[cfg(test)]
 mod tests {
