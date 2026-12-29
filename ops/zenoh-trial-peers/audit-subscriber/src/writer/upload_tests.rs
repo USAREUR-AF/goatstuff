@@ -296,7 +296,10 @@ async fn untrusted_codes_and_malformed_responses_do_not_escape_into_logs() {
         assert!(line.contains("s3_code=\"unknown\""));
         assert!(line.contains("http_status=400"));
     }
-    upload(Reply::Malformed, true).await;
+    let line = upload(Reply::Malformed, true).await;
+    assert!(line.contains("http_status=400"));
+    assert!(line.contains("error=\"service\""));
+    assert!(line.contains("s3_code=\"unknown\""));
 }
 
 #[tokio::test]
@@ -306,5 +309,8 @@ async fn successful_retry_never_reports_a_terminal_failure_or_drop() {
 
 #[tokio::test]
 async fn exhausted_retries_log_once_and_count_each_dropped_event_once() {
-    upload(Reply::RetryExhausted, true).await;
+    let line = upload(Reply::RetryExhausted, true).await;
+    assert!(line.contains("error=\"service\""));
+    assert!(line.contains("s3_code=\"SlowDown\""));
+    assert!(line.contains("http_status=503"));
 }
